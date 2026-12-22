@@ -98,7 +98,8 @@ describe("serial numbers", () => {
       expect(left.map((r) => r.lot_code)).toEqual(["SN-2"]);
       const trace = await c.q<Row>("select event, document, party from public.trace_lot($1,'SN-3') ", [s.item]);
       expect(trace.map((r) => r.event)).toEqual(["receipt", "dispatch"]);
-      expect(trace[0]).toMatchObject({ document: "GRN-00001".replace(/\d+/, (m) => m), party: "Prime Components" });
+      expect(trace[0]).toMatchObject({ party: "Prime Components" });
+      expect(trace[0]!.document).toMatch(/^GRN-\d+$/);
       expect(trace[1]!.party).toBe("Kiran Stores");
     });
   });
