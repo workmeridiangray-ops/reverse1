@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireCompany, type CompanyAuth, clientIp, getAuth } from "./auth";
 import { friendly, tx, type Db } from "./db";
 import type { Perm } from "./perms";
+import { dropDraft } from "./svc/drafts";
 import type { Ctx } from "./svc/ctx";
 
 export type FormState = { ok?: string; error?: string } | null;
@@ -19,7 +20,7 @@ export function action(perm: Perm | null, fn: (a: ActionArgs) => Promise<string 
     const auth = await requireCompany(perm ?? undefined, opts);
     const ctx: Ctx = { companyId: auth.company.id, userId: auth.user.id, role: auth.membership.role, plantIds: auth.membership.plantIds, label: auth.user.email, ip: await clientIp() };
     let out: string | { redirect: string } | void;
-    try { out = await tx((c) => fn({ fd, ctx, c, auth }), { companyId: ctx.companyId, userId: ctx.userId, plantIds: ctx.plantIds }); }
+    try { out = await tx(async (c) => { const r = await fn({ fd, ctx, c, auth }); if (str(fd, "_draft")) await dropDraft(c, str(fd, "_draft")); return r; }, { companyId: ctx.companyId, userId: ctx.userId, plantIds: ctx.plantIds }); }
     catch (e) { return { error: friendly(e) }; }
     revalidatePath("/app", "layout");
     if (out && typeof out === "object") redirect(out.redirect);

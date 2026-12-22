@@ -5,11 +5,17 @@ import * as x from "@/lib/server/svc/extras";
 import * as put from "@/lib/server/svc/putaway";
 import * as cv from "@/lib/server/svc/costversions";
 import * as cap from "@/lib/server/svc/capacity";
+import { saveView, deleteView } from "@/lib/server/svc/views";
+import { approvePOs, bulkMessage } from "@/lib/server/svc/approvals";
 import { formatINR, parseRupees } from "@/lib/domain/money";
 const need = (fd: FormData, k: string, l: string) => { const v = str(fd, k); if (!v) throw new UserError(`${l} is required.`); return v; };
 const pos = (fd: FormData, k: string, l: string) => { const v = num(fd, k); if (!Number.isFinite(v) || v <= 0) throw new UserError(`${l} must be greater than zero.`); return v; };
 const opt = (fd: FormData, k: string) => (str(fd, k) === "" ? null : Number(str(fd, k)));
 export const createPRAction = action("proc.write", async ({ fd, ctx, c }) => `Request ${await x.createPR(c, ctx, need(fd, "item", "Item"), pos(fd, "qty", "Quantity"), need(fd, "needed", "Needed by"), str(fd, "reason"))} raised.`);
+// ---------- saved views and bulk approval ----------
+export const saveViewAction = action(null, async ({ fd, ctx, c }) => { await saveView(c, ctx, need(fd, "page", "List"), str(fd, "name"), (k) => str(fd, "f_" + k)); return "View saved."; });
+export const deleteViewAction = action(null, async ({ fd, c }) => { await deleteView(c, need(fd, "id", "View")); return "View deleted."; });
+export const bulkApproveAction = action("proc.approve", async ({ fd, ctx, c }) => bulkMessage(await approvePOs(c, ctx, fd.getAll("po").map((v) => { const [id = "", version = ""] = String(v).split(":"); if (!/^[0-9a-f-]{36}$/.test(id)) throw new UserError("Invalid selection."); return { id, version: Number(version) }; }))));
 export const decidePRAction = action("proc.approve", async ({ fd, ctx, c }) => { const ok = str(fd, "decision") === "approve"; await x.decidePR(c, ctx, need(fd, "id", "Request"), ok, str(fd, "reason")); return ok ? "Approved." : "Rejected."; });
 export const openRfqAction = action("proc.write", async ({ fd, ctx, c }) => ({ redirect: "/app/purchasing/rfq/" + (await x.openRfq(c, ctx, need(fd, "id", "Request"))) }));
 export const addQuoteAction = action("proc.write", async ({ fd, ctx, c }) => {

@@ -159,10 +159,12 @@ export const createPoAction = action("proc.write", async ({ fd, ctx, c }) => {
   const lines = []; for (let i = 1; i <= 5; i++) { const it = str(fd, "item" + i); if (!it) continue; lines.push({ itemId: it, qty: qty(fd, "qty" + i, `Line ${i} quantity`), price: money(fd, "price" + i, `Line ${i} price`), dueDate: need(fd, "due" + i, `Line ${i} due date`) }); }
   const po = await proc.createPO(c, ctx, need(fd, "supplier", "Supplier"), lines); return { redirect: "/app/purchasing/" + po.id };
 });
-export const poWorkflow = action("proc.write", async ({ fd, ctx, c }) => {
-  const id = need(fd, "id", "PO"), op = str(fd, "op");
-  if (op === "submit") { await proc.submitPO(c, ctx, id); return "Submitted for approval."; }
-  const { can } = await import("@/lib/server/perms"); if (!can(ctx.role, "proc.approve")) throw new UserError("You are not allowed to approve purchase orders.", "denied");
+/** Finance may approve without being able to buy, so each step checks its own permission. */
+export const poWorkflow = action("proc.read", async ({ fd, ctx, c }) => {
+  const id = need(fd, "id", "PO"), op = str(fd, "op"); const { can } = await import("@/lib/server/perms");
+  if (op === "submit") { if (!can(ctx.role, "proc.write")) throw new UserError("You are not allowed to submit purchase orders.", "denied"); await proc.submitPO(c, ctx, id); return "Submitted for approval."; }
+  if (!can(ctx.role, "proc.approve")) throw new UserError("You are not allowed to approve purchase orders.", "denied");
+  if (op !== "approve" && op !== "reject") throw new UserError("Unknown step.");
   await proc.decidePO(c, ctx, id, op === "approve", str(fd, "reason")); return op === "approve" ? "Approved." : "Rejected and returned to draft.";
 });
 export const receivePoAction = action("inv.post", async ({ fd, ctx, c }) => {

@@ -25,5 +25,27 @@ await p.goto(base + "/app/profile"); await p.click('button:has-text("Set up two-
 await shot(p, "qr"); { const raw = await p.locator('svg[aria-label^="QR code"]').screenshot(); const png = PNG.sync.read(raw); const uri = jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data ?? ""; const secret = new URL(uri || "x:").searchParams.get("secret"); const stored = (await db.query("select totp_secret from users where email=$1", [owner])).rows[0].totp_secret; ok("QR on screen scans to this user's key", secret === stored && uri.startsWith("otpauth://totp/"), uri);
   const code = totp(secret); await p.fill("[name=code]", code); await p.click('button:has-text("Confirm & enable")'); ok("a code from the scanned key turns 2FA on", await seen(p, "Enabled.")); }
 
+// ---- bulk approval, by a finance colleague ----
+const mate = await newPage(); const fin = `fin${s}@x.test`; await signup(mate, "Fay Finance", fin, "Fin " + s);
+await db.query("insert into memberships(company_id,user_id,role) select $1, id, 'finance' from users where email=$2", [cid, fin]); await db.query("update sessions set company_id=$1 where user_id=(select id from users where email=$2)", [cid, fin]);
+const newPo = async (qty) => { await p.goto(base + "/app/purchasing/new"); await p.locator("[name=supplier]").selectOption({ index: 1 }); await p.locator("[name=item1]").selectOption({ label: "SAMPLE-SEAL — Sample seal" }); await p.fill("[name=qty1]", String(qty)); await p.fill("[name=price1]", "12.50"); await p.fill("[name=due1]", day(10)); await p.click('button:has-text("Save draft")'); await p.waitForURL(/purchasing\/[0-9a-f-]{36}/); await p.click('button:has-text("Submit for approval")'); await p.locator("text=You cannot approve an order you created").waitFor(); };
+await newPo(10); await newPo(20); await newPo(30);
+await p.goto(base + "/app/purchasing"); ok("nobody is offered approval of only their own orders", (await p.locator("input[name=po]").count()) === 0);
+await mate.goto(base + "/app/purchasing"); await mate.getByLabel("Select all that I can approve").check(); await mate.locator("input[name=po]").first().uncheck(); await shot(mate, "bulk"); mate.once("dialog", (d) => d.accept()); await mate.click('button:has-text("Approve selected")');
+ok("finance approves two of three at once", await seen(mate, "2 approved")); ok("the third still waits", (await db.query("select count(*)::int n from purchase_orders where company_id=$1 and status='pending_approval'", [cid])).rows[0].n === 1);
+
+// ---- saved views ----
+await p.goto(base + "/app/purchasing?q=PO&status=approved"); await p.click("summary:has-text('Save this view')"); { const f = form(p, "Save view"); await f.locator("[name=name]").fill("Approved POs"); await f.locator("button").click(); }
+ok("view appears as a link", await p.locator('nav[aria-label="Saved views"] a:has-text("Approved POs")').waitFor({ timeout: 15000 }).then(() => true, () => false)); await shot(p, "views");
+await p.goto(base + "/app/purchasing"); await p.click('nav[aria-label="Saved views"] a'); await p.waitForURL(/status=approved/); ok("view restores the filters", (await p.locator("#status").inputValue()) === "approved" && (await p.locator("#q").inputValue()) === "PO");
+await mate.goto(base + "/app/purchasing"); ok("a colleague does not see it", (await mate.locator("text=Approved POs").count()) === 0);
+p.once("dialog", (d) => d.accept()); await p.click('button:has-text("Delete view")'); ok("view can be deleted", await p.locator('nav[aria-label="Saved views"]').waitFor({ state: "detached", timeout: 15000 }).then(() => true, () => false));
+
+// ---- form drafts ----
+await p.goto(base + "/app/sales/new"); await p.waitForTimeout(500); await p.locator("[name=customer]").selectOption({ index: 1 }); await p.fill("[name=qty1]", "42"); ok("draft is saved while typing", await seen(p, "Draft saved"));
+await p.goto(base + "/app"); await p.goto(base + "/app/sales/new"); ok("draft is offered on return", await seen(p, "unfinished draft")); await shot(p, "draft"); await p.click('button:has-text("Restore it")'); ok("restore fills the form", (await p.inputValue("[name=qty1]")) === "42" && (await p.inputValue("[name=customer]")) !== "");
+await p.locator("[name=item1]").selectOption({ index: 1 }); await p.click('button:has-text("Save draft order")'); ok("a rejected form keeps the entries", await p.locator("[role=alert]").first().waitFor({ timeout: 15000 }).then(() => true, () => false) && (await p.inputValue("[name=qty1]")) === "42");
+await p.fill("[name=due1]", day(20)); await p.click('button:has-text("Save draft order")'); await p.waitForURL(/sales\/[0-9a-f-]{36}/); await p.goto(base + "/app/sales/new"); await p.waitForTimeout(700); ok("saving the order clears its draft", (await p.locator("text=unfinished draft").count()) === 0 && (await db.query("select count(*)::int n from form_drafts where company_id=$1", [cid])).rows[0].n === 0);
+
 //--next--
 ok("no page errors", errs.length === 0, errs.join(" | ")); await b.close(); await db.end(); console.log(failed ? `${failed} FAILED` : "all passed"); process.exit(failed ? 1 : 0);

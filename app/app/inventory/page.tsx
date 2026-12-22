@@ -1,3 +1,4 @@
+import { SavedViews } from "@/components/SavedViews";
 import { requireCompany } from "@/lib/server/auth";
 import { rd, PER, pg, itemOpts, locOpts } from "@/lib/server/read";
 import { Page, Card, DataTable, Filters, Pager, A, Badge, Field, Grid, Hidden, Note, fmt, dt } from "@/components/ui";
@@ -15,7 +16,7 @@ export default async function P({ searchParams }: { searchParams: Promise<Record
     total: Number((await c.query("select count(*) n from stock_movements")).rows[0].n), items: await itemOpts(c), locs: await locOpts(c), batches: (await c.query("select b.id, b.code, i.code ic from batches b join items i on i.id=b.item_id order by b.code limit 300")).rows }));
   const post = can(a.membership.role, "inv.post"), adj = can(a.membership.role, "inv.adjust"); const bo = d.batches.map((b: any) => ({ value: b.id, label: `${b.code} (${b.ic})` }));
   return <Page title="Stock & movements" sub="The ledger is append-only: nothing is edited or deleted. Mistakes are reversed with a reason.">
-    <Filters action="/app/inventory" q={sp.q} />
+    <Filters action="/app/inventory" q={sp.q} /><SavedViews auth={a} page="/app/inventory" sp={sp} />
     <h2 className="mb-2 font-semibold">Balances</h2>
     <DataTable caption="Stock balances" rows={d.bal} empty="No stock yet. Receive against a purchase order, or post opening stock below." cols={[{ h: "Item", r: (r: any) => <A href={`/app/items/${r.item_id}`}>{r.code}</A> }, { h: "Location", r: (r: any) => r.loc }, { h: "Batch", r: (r: any) => r.batch ?? "—" }, { h: "Batch status", r: (r: any) => (r.status ? <Badge s={r.status} /> : "—") }, { h: "Qty", r: (r: any) => `${fmt(r.qty, 3)} ${r.uom}`, num: true }]} />
     <h2 className="mb-2 mt-6 font-semibold">Movement ledger</h2>

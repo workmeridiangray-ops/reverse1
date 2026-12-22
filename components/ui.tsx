@@ -80,7 +80,7 @@ export function Pager({ page, total, per, base }: { page: number; total: number;
     <span className="flex gap-2">{page > 1 && <Link className="btn-secondary btn-sm" href={`${base}${sep}page=${page - 1}`}>← Previous</Link>}{page < pages && <Link className="btn-secondary btn-sm" href={`${base}${sep}page=${page + 1}`}>Next →</Link>}</span></nav>;
 }
 export function Filters({ q, children, action }: { q?: string; children?: ReactNode; action: string }) {
-  return <form method="get" action={action} className="mb-4 flex flex-wrap items-end gap-2"><div><label className="label" htmlFor="q">Search</label><input id="q" name="q" defaultValue={q ?? ""} className="input w-56" placeholder="Search…" /></div>{children}<button className="btn-secondary">Apply</button><Link href={action} className="btn-secondary">Clear</Link></form>;
+  return <form method="get" action={action} className="mb-4 flex flex-wrap items-end gap-2"><div><label className="label" htmlFor="q">Search</label><input id="q" name="q" defaultValue={q ?? ""} className="input w-56" placeholder="Search…" /></div>{children}<button className="btn-secondary">Apply</button><a href={action} className="btn-secondary">Clear</a></form>;
 }
 export const Note = ({ tone = "info", children }: { tone?: "info" | "warn" | "danger" | "ok"; children: ReactNode }) => <div role={tone === "danger" ? "alert" : "note"} className={`mb-4 rounded-md px-4 py-3 text-sm ${TONE[tone]}`}>{children}</div>;
 export const fmt = (n: number | string, d = 2) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: d });
