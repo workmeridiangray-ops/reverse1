@@ -4,6 +4,7 @@ import { auditPlat } from "./audit";
 import { enqueue } from "./jobs";
 import { sendEmail, APP_URL } from "./mail";
 import { notifyPerm } from "./notify";
+import { applyRefundEvent } from "./refunds";
 import { hmacHex, safeEqualHex } from "./crypto";
 import { gstOn, roundPaise } from "@/lib/domain/money";
 
@@ -123,7 +124,7 @@ export async function processWebhookEvent(id: string) {
     const orderId = b.payload?.payment?.entity?.order_id ?? b.order_id; const payId = b.payload?.payment?.entity?.id ?? b.payment_id;
     if (type === "payment.captured" || type === "payment.succeeded") await settleInvoiceByOrder(orderId, payId, true);
     else if (type === "payment.failed") await settleInvoiceByOrder(orderId, payId, false);
-    else if (type === "refund.processed") await plat("update platform_invoices set status='refunded' where provider_ref=$1 and status='paid'", [orderId]);
+    else if (["refund.created", "refund.processed", "refund.failed"].includes(type)) await applyRefundEvent(ev.provider, type, b.payload);
     else if (type === "payment.dispute.created") await plat("update platform_invoices set status='disputed' where provider_ref=$1", [orderId]);
     await plat("update webhook_events set status='processed', attempts=attempts+1 where id=$1", [id]);
   } catch (e) { await plat("update webhook_events set status='failed', error=$2, attempts=attempts+1 where id=$1", [id, String(e)]); throw e; }

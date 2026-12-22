@@ -47,5 +47,10 @@ await p.goto(base + "/app"); await p.goto(base + "/app/sales/new"); ok("draft is
 await p.locator("[name=item1]").selectOption({ index: 1 }); await p.click('button:has-text("Save draft order")'); ok("a rejected form keeps the entries", await p.locator("[role=alert]").first().waitFor({ timeout: 15000 }).then(() => true, () => false) && (await p.inputValue("[name=qty1]")) === "42");
 await p.fill("[name=due1]", day(20)); await p.click('button:has-text("Save draft order")'); await p.waitForURL(/sales\/[0-9a-f-]{36}/); await p.goto(base + "/app/sales/new"); await p.waitForTimeout(700); ok("saving the order clears its draft", (await p.locator("text=unfinished draft").count()) === 0 && (await db.query("select count(*)::int n from form_drafts where company_id=$1", [cid])).rows[0].n === 0);
 
-//--next--
+// ---- refund of a sandbox payment ----
+await p.goto(base + "/app/settings/billing"); await p.locator('form:has(button:has-text("Continue to payment"))').first().waitFor(); { const f = form(p, "Continue to payment"); for (const el of await f.locator("select").all()) await el.selectOption({ index: 1 }); await f.locator('button[type=submit]').click(); await p.waitForURL(/billing\/pay\//); await p.locator('button:has-text("payment")').first().click(); await p.waitForURL(/settings\/billing(\?|$)/); }
+const boss = await newPage(); const staff = `bill${s}@x.test`; await signup(boss, "Bea Billing", staff, "Bea " + s); await db.query("update users set platform_role='billing' where email=$1", [staff]); await boss.goto(base + "/admin/billing");
+{ const row = boss.locator(`tr:has-text("${company}")`).first(); await row.locator("summary").click(); await row.locator("[name=how]").selectOption("send"); await row.locator("[name=amount]").fill("100"); await row.locator("[name=reason]").fill("Goodwill"); boss.once("dialog", (d) => d.accept()); await row.locator("button").click(); ok("sandbox refund is sent and shown", await seen(boss, "₹100.00 refunded")); await shot(boss, "refunds"); }
+await p.goto(base + "/app/settings/billing"); ok("the company sees its refund", await seen(p, "₹100.00 refunded"));
+
 ok("no page errors", errs.length === 0, errs.join(" | ")); await b.close(); await db.end(); console.log(failed ? `${failed} FAILED` : "all passed"); process.exit(failed ? 1 : 0);

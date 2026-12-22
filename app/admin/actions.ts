@@ -11,6 +11,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/server/auth";
 import { notifyPerm } from "@/lib/server/notify";
 import { enterWorkspace, leaveWorkspace } from "@/lib/server/support";
+import { requestRefund, recordRefund, checkRefund } from "@/lib/server/refunds";
 import * as pf from "@/lib/server/platform";
 import { parseRupees } from "@/lib/domain/money";
 
@@ -35,14 +36,13 @@ export const newPlanVersion = admin(["billing"], async (fd, uid) => {
   await plat("insert into plan_versions(plan_id,version,effective_from,price_monthly_paise,price_yearly_paise,max_users,max_plants,max_items) values ($1,$2,$3,$4,$5,$6,$7,$8)", [plan, v, eff, m, y, Number(need(fd, "users", "Users")), Number(need(fd, "plants", "Plants")), Number(need(fd, "items", "Items"))]);
   await auditPlat({ userId: uid }, "platform.plan_version", "plan", plan, { v, eff }); return `Version ${v} scheduled for ${eff}. Existing invoices are unchanged.`;
 });
+const refundText = (r: { status: string; error: string | null }) => { if (r.status === "failed") throw new UserError(`Refund not made: ${r.error}`); return r.status === "processed" ? "Refund sent." : r.status === "pending" ? "Refund accepted. The provider will confirm when the money is on its way." : `No confirmed result yet. ${r.error ?? ""} Use “Check again” in the refund list. It cannot pay twice.`; };
 export const refundInvoice = admin(["billing"], async (fd, uid) => {
-  const id = need(fd, "id", "Invoice"); const reason = need(fd, "reason", "Reason"); const amt = parseRupees(need(fd, "amount", "Amount"));
-  const inv = (await plat("select * from platform_invoices where id=$1", [id])).rows[0]; if (!inv || inv.status !== "paid") throw new UserError("Only paid invoices can be refunded.");
-  const total = Number(inv.amount_paise) + Number(inv.tax_paise); if (amt <= 0 || amt + Number(inv.refunded_paise) > total) throw new UserError("Refund exceeds the amount paid.");
-  await plat("update platform_invoices set refunded_paise=refunded_paise+$2, status=case when refunded_paise+$2>=$3 then 'refunded' else status end where id=$1", [id, amt, total]);
-  await auditPlat({ userId: uid, companyId: inv.company_id }, "platform.refund", "platform_invoice", id, { amt, providerRef: inv.provider_ref }, reason);
-  return "Refund recorded. Issue it at the payment provider using the reference shown — provider refunds are not automated in this release.";
+  const id = need(fd, "id", "Invoice"), reason = need(fd, "reason", "Reason"), how = need(fd, "how", "Method"); let amt: number; try { amt = parseRupees(need(fd, "amount", "Amount")); } catch (e: any) { throw new UserError(e.message); }
+  if (how === "record") { await recordRefund(uid, id, amt, reason, str(fd, "ref") || undefined); return "Recorded. No money was moved."; }
+  if (how !== "send") throw new UserError("Choose how to refund."); return refundText(await requestRefund(uid, id, amt, reason));
 });
+export const checkRefundAction = admin(["billing"], async (fd, uid) => { const id = need(fd, "id", "Refund"); const r = await checkRefund(id); await auditPlat({ userId: uid }, "platform.refund_checked", "platform_refund", id, { status: r.status }); return refundText(r); });
 export const replyTicket = admin(["support"], async (fd, uid) => {
   const t = (await plat("update support_tickets set reply=$2, status='resolved' where id=$1 returning user_id, subject", [need(fd, "id", "Ticket"), need(fd, "reply", "Reply")])).rows[0]; if (!t) throw new UserError("Ticket not found.");
   const u = (await plat("select email from users where id=$1", [t.user_id])).rows[0]; if (u) await sendEmail(u.email, `Re: ${t.subject}`, str(fd, "reply")); await auditPlat({ userId: uid }, "platform.ticket_reply", "support_ticket", str(fd, "id")); return "Reply sent.";
