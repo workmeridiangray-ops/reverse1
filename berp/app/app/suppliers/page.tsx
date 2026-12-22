@@ -3,12 +3,14 @@ import { requireCtx, can } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { Empty, Field, Flash, PageHeader, Table, TextInput } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { CustomFieldInputs, CustomValues } from "@/components/ui/CustomFields";
+import { loadDefs } from "@/lib/customfields";
 import { saveSupplier, setActive } from "../actions";
 
 export const metadata: Metadata = { title: "Suppliers" };
 
 export default async function Suppliers({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const q = await searchParams; const ctx = await requireCtx(); const sb = await createClient();
+  const q = await searchParams; const ctx = await requireCtx(); const sb = await createClient(); const defs = await loadDefs(sb, "supplier", true);
   const { data } = await sb.from("suppliers").select("*").order("name").limit(200);
   const edit = can(ctx.role, "owner", "manager", "purchasing");
   return (
@@ -16,9 +18,9 @@ export default async function Suppliers({ searchParams }: { searchParams: Promis
       <PageHeader title="Suppliers" />
       <Flash ok={q.ok} error={q.error} />
       {data?.length ? (
-        <Table head={["Name", "Contact", "GSTIN", "Status", ""]}>
+        <Table head={["Name", "Contact", "GSTIN", "Status", ...(defs.length ? ["Details"] : []), ""]}>
           {data.map((c: any) => (
-            <tr key={c.id}><td className="td font-medium">{c.name}</td><td className="td">{c.email ?? c.phone ?? "—"}</td><td className="td">{c.gstin ?? "—"}</td><td className="td">{c.active ? "Active" : "Retired"}</td>
+            <tr key={c.id}><td className="td font-medium">{c.name}</td><td className="td">{c.email ?? c.phone ?? "—"}</td><td className="td">{c.gstin ?? "—"}</td><td className="td">{c.active ? "Active" : "Retired"}</td>{defs.length > 0 && <td className="td"><CustomValues defs={defs} values={c.custom} /></td>}
               <td className="td">{edit && <form action={setActive}><input type="hidden" name="table" value="suppliers" /><input type="hidden" name="back" value="/app/suppliers" /><input type="hidden" name="id" value={c.id} /><input type="hidden" name="active" value={String(!c.active)} /><button className="btn">{c.active ? "Retire" : "Reactivate"}</button></form>}</td></tr>
           ))}
         </Table>
@@ -30,6 +32,7 @@ export default async function Suppliers({ searchParams }: { searchParams: Promis
           <Field label="Email" name="email"><TextInput name="email" type="email" /></Field>
           <Field label="Phone" name="phone"><TextInput name="phone" inputMode="tel" /></Field>
           <Field label="GSTIN" name="gstin"><TextInput name="gstin" maxLength={15} /></Field>
+          <CustomFieldInputs defs={defs.filter((d) => d.active)} />
           <div className="sm:col-span-2"><SubmitButton>Save supplier</SubmitButton></div>
         </form>
       )}

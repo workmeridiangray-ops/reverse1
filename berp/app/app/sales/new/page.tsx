@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { Field, Flash, PageHeader } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { createOrder } from "../../actions";
+import { CustomFieldInputs } from "@/components/ui/CustomFields";
+import { loadDefs } from "@/lib/customfields";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "New sales order" };
@@ -11,7 +13,7 @@ export const metadata: Metadata = { title: "New sales order" };
 export default async function NewOrder({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const q = await searchParams; const ctx = await requireCtx();
   if (!can(ctx.role, "owner", "manager", "sales")) redirect("/app/sales?error=" + encodeURIComponent("Your role cannot create orders"));
-  const sb = await createClient();
+  const sb = await createClient(); const defs = await loadDefs(sb, "sales_order");
   const [{ data: customers }, { data: whs }, { data: items }] = await Promise.all([
     sb.from("customers").select("id,name").eq("active", true).order("name"),
     sb.from("warehouses").select("id,name").eq("active", true).order("name"),
@@ -38,6 +40,7 @@ export default async function NewOrder({ searchParams }: { searchParams: Promise
             ))}
           </div>
         </fieldset>
+        {defs.length > 0 && <div className="grid gap-4 sm:grid-cols-2"><CustomFieldInputs defs={defs} /></div>}
         <Field label="Notes" name="notes"><textarea id="notes" name="notes" rows={2} className="input py-2" /></Field>
         <SubmitButton>Create draft order</SubmitButton>
       </form>

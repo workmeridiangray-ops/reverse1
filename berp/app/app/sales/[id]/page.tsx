@@ -7,7 +7,9 @@ import { Flash, Money, PageHeader, Qty, Status, Table } from "@/components/ui/ki
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { lineNet, lineTax } from "@/lib/rules/money";
 import { cancelOrder, confirmOrder, dispatchOrder, invoiceOrder, requestPurchases } from "../../actions";
-import { requestApproval } from "../../actions2";
+import { requestApproval, saveOrderCustom } from "../../actions2";
+import { CustomFieldInputs, CustomValues } from "@/components/ui/CustomFields";
+import { loadDefs } from "@/lib/customfields";
 
 export const metadata: Metadata = { title: "Sales order" };
 
@@ -18,6 +20,8 @@ export default async function Order({ params, searchParams }: { params: Promise<
   const { data: lines } = await sb.from("sales_order_lines").select("*, items(sku,name,unit,kind,tracking)").eq("order_id", id).order("line_no");
   const { data: res } = await sb.from("reservations").select("so_line_id,qty").in("so_line_id", (lines ?? []).map((l: any) => l.id));
   const { data: apps } = await sb.from("approvals").select("status,required_role,decision_reason,amount_paise").eq("subject", "sales_order").eq("subject_id", id).order("created_at", { ascending: false });
+  const defs = await loadDefs(sb, "sales_order");
+  const { data: dns } = await sb.from("dispatches").select("id,number,carrier_ref").eq("order_id", id).order("created_at");
   const { data: invs } = await sb.from("invoices").select("id,number,total_paise,status").eq("order_id", id);
   const reserved = (lid: string) => (res ?? []).filter((r: any) => r.so_line_id === lid).reduce((a: number, r: any) => a + Number(r.qty), 0);
   const total = (lines ?? []).reduce((a: number, l: any) => { const n = lineNet(l.qty, Number(l.unit_price_paise), l.discount_bp); return a + n + lineTax(n, l.tax_rate_bp); }, 0);
@@ -27,8 +31,11 @@ export default async function Order({ params, searchParams }: { params: Promise<
   const toInvoice = (lines ?? []).some((l: any) => Number(l.qty_dispatched) > Number(l.qty_invoiced));
   return (
     <>
-      <PageHeader title={o.number} sub={`${o.customers?.name} · ${o.warehouses?.name} · ${o.order_date}`} actions={<Status value={o.status} />} />
+      <PageHeader title={o.number} sub={`${o.customers?.name} · ${o.warehouses?.name} · ${o.order_date}`} actions={<><Status value={o.status} /><a className="btn" href={`/doc/order/${id}`} target="_blank" rel="noreferrer">Print</a></>} />
       <Flash ok={q.ok} error={q.error} />
+      {defs.length > 0 && (o.status === "draft" && sellRoles ? (
+        <form action={saveOrderCustom} className="card mb-4 grid gap-3 p-4 sm:grid-cols-3"><input type="hidden" name="id" value={id} /><CustomFieldInputs defs={defs} values={o.custom} /><div className="flex items-end"><SubmitButton variant="plain">Save order details</SubmitButton></div></form>
+      ) : <p className="mb-4 text-sm"><CustomValues defs={defs} values={o.custom} /></p>)}
       {q.short && <div role="status" className="mb-4 rounded-md border border-warn bg-warn-bg px-4 py-3 text-warn">{q.short} line(s) are short of stock. Create purchase requests below, or wait for goods to arrive — reservations fill automatically on receipt.</div>}
       <Table head={["#", "Item", "Qty", "Reserved", "Dispatched", "Invoiced", "Unit price", "Disc", "Tax", "Line total"]} numeric={[2, 3, 4, 5, 6, 7, 8, 9]}>
         {(lines ?? []).map((l: any) => { const n = lineNet(l.qty, Number(l.unit_price_paise), l.discount_bp); return (
@@ -78,6 +85,7 @@ export default async function Order({ params, searchParams }: { params: Promise<
             <label className="block text-sm font-medium" htmlFor="reason">Reason (required)</label><input id="reason" name="reason" required minLength={3} className="input" /><SubmitButton variant="danger">Cancel order</SubmitButton></form>
         )}
       </div>
+      {!!dns?.length && <p className="mt-6 text-sm"><span className="font-semibold">Delivery notes:</span> {dns.map((d: any) => <a key={d.id} className="mr-3 text-brand underline" href={`/doc/dispatch/${d.id}`} target="_blank" rel="noreferrer">{d.number}{d.carrier_ref ? ` (${d.carrier_ref})` : ""}</a>)}</p>}
       {!!invs?.length && <><h2 className="mb-2 mt-8 font-semibold">Invoices</h2><Table head={["Invoice", "Total", "Status"]} numeric={[1]}>{invs.map((i: any) => <tr key={i.id}><td className="td"><Link className="text-brand underline" href={`/app/invoices/${i.id}`}>{i.number}</Link></td><td className="td num"><Money paise={Number(i.total_paise)} /></td><td className="td"><Status value={i.status} /></td></tr>)}</Table></>}
     </>
   );

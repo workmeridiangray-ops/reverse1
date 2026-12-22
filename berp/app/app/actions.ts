@@ -2,6 +2,7 @@
 import { act, must, num, str } from "@/lib/action";
 import { parseInr } from "@/lib/rules/money";
 import { parseLots, totalQty, type Tracking } from "@/lib/rules/lots";
+import { customFromForm } from "@/lib/customfields";
 
 // ---- masters
 export async function saveCustomer(f: FormData) {
@@ -9,12 +10,12 @@ export async function saveCustomer(f: FormData) {
     const limit = str(f, "credit_limit");
     must(await sb.from("customers").insert({
       tenant_id: (await sb.rpc("current_tenant")).data, name: str(f, "name"), email: str(f, "email") || null, phone: str(f, "phone") || null, gstin: str(f, "gstin") || null,
-      credit_limit_paise: limit ? parseInr(limit) : null }).select());
+      credit_limit_paise: limit ? parseInr(limit) : null, custom: await customFromForm(sb, "customer", f) }).select());
   });
 }
 export async function saveSupplier(f: FormData) {
   await act("/app/suppliers", "/app/suppliers", "Supplier saved", async (sb) => {
-    must(await sb.from("suppliers").insert({ tenant_id: (await sb.rpc("current_tenant")).data, name: str(f, "name"), email: str(f, "email") || null, phone: str(f, "phone") || null, gstin: str(f, "gstin") || null }).select());
+    must(await sb.from("suppliers").insert({ tenant_id: (await sb.rpc("current_tenant")).data, name: str(f, "name"), email: str(f, "email") || null, phone: str(f, "phone") || null, gstin: str(f, "gstin") || null, custom: await customFromForm(sb, "supplier", f) }).select());
   });
 }
 export async function saveItem(f: FormData) {
@@ -23,7 +24,7 @@ export async function saveItem(f: FormData) {
       tenant_id: (await sb.rpc("current_tenant")).data, sku: str(f, "sku"), name: str(f, "name"), kind: str(f, "kind") || "stock", unit: str(f, "unit") || "nos",
       sale_price_paise: parseInr(str(f, "price") || "0"), cost_paise: parseInr(str(f, "cost") || "0"),
       tax_code_id: str(f, "tax_code_id") || null, reorder_level: num(f, "reorder") || 0,
-      tracking: str(f, "tracking") || "none", barcode: str(f, "barcode") || null }).select());
+      tracking: str(f, "tracking") || "none", barcode: str(f, "barcode") || null, custom: await customFromForm(sb, "item", f) }).select());
   });
 }
 export async function setActive(f: FormData) {
@@ -43,7 +44,9 @@ export async function createOrder(f: FormData) {
       lines.push({ item_id: item, qty: Number(qty), discount_bp: d ? Math.round(Number(d) * 100) : 0 });
     }
     if (!lines.length) throw new Error("Add at least one line");
+    const custom = await customFromForm(sb, "sales_order", f, { enforceRequired: false });
     const id = must(await sb.rpc("create_sales_order", { p_customer: str(f, "customer"), p_warehouse: str(f, "warehouse"), p_lines: lines, p_notes: str(f, "notes") }));
+    if (Object.keys(custom).length) must(await sb.rpc("set_order_custom", { p_order: id, p_custom: custom }));
     return `/app/sales/${id}`;
   });
 }

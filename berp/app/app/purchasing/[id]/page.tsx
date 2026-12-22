@@ -23,7 +23,7 @@ export default async function PO({ params, searchParams }: { params: Promise<{ i
   const key = `${id}:${(grns ?? []).length}`;
   return (
     <>
-      <PageHeader title={po.number} sub={`${po.suppliers?.name} → ${po.warehouses?.name}`} actions={<Status value={po.status} />} />
+      <PageHeader title={po.number} sub={`${po.suppliers?.name} → ${po.warehouses?.name}`} actions={<><Status value={po.status} /><a className="btn" href={`/doc/po/${id}`} target="_blank" rel="noreferrer">Print</a></>} />
       <Flash ok={q.ok} error={q.error} />
       <Table head={["Item", "Ordered", "Received", "Billed", "Unit cost", "Tax"]} numeric={[1, 2, 3, 4, 5]}>
         {(lines ?? []).map((l: any) => <tr key={l.id}><td className="td">{l.items?.sku} · {l.items?.name}</td><td className="td num"><Qty v={l.qty} /></td><td className="td num"><Qty v={l.qty_received} /></td><td className="td num"><Qty v={l.qty_billed} /></td><td className="td num"><Money paise={Number(l.unit_cost_paise)} /></td><td className="td num">{l.tax_rate_bp / 100}%</td></tr>)}

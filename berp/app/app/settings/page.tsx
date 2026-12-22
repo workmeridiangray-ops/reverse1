@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Flash, Money, PageHeader, Status, Table } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { addBranch, addMember, addWarehouse, choosePlan, saveWorkspaceSettings, toggleMember } from "../actions";
+import { saveCompanyDetails, saveCustomField, saveTemplate, toggleCustomField } from "../actions2";
 import { createApiKey, createDelegation, createWebhook, deactivateRule, revokeDelegation, retryDelivery, revokeApiKey, saveApprovalRule, startCheckout, toggleWebhook } from "../actions2";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -14,6 +15,10 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const q = await searchParams; const ctx = await requireCtx();
   if (!can(ctx.role, "owner", "manager")) redirect("/app");
   const sb = await createClient(); const owner = ctx.role === "owner";
+  const [{ data: cfDefs }, { data: tplVersions }] = await Promise.all([
+    sb.from("custom_field_defs").select("*").order("entity").order("created_at"),
+    sb.from("document_template_versions").select("doc_type,version,effective_from,header_text,footer_text,show_gstin,show_bank,show_tax_breakup").order("version", { ascending: false }),
+  ]);
   const [{ data: team }, { data: plans }, { data: br }, { data: wh }, { data: audit }, { data: t }, { data: keys }, { data: rules }, { data: hooks }, { data: deliveries }, { data: delegs }] = await Promise.all([
     sb.rpc("team"), sb.from("plans").select("*").eq("active", true).neq("code", "trial").order("price_monthly_paise"),
     sb.from("branches").select("*").order("code"), sb.from("warehouses").select("*, branches(code)").order("code"),
@@ -106,6 +111,46 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <td className="td">{d.status === "dead" && <form action={retryDelivery}><input type="hidden" name="id" value={d.id} /><button className="btn">Retry</button></form>}</td></tr>)}{!deliveries?.length && <tr><td className="td text-muted" colSpan={7}>No deliveries yet.</td></tr>}</Table>
         </section>
       )}
+      {owner && t && (
+        <section className="mt-8" aria-labelledby="company"><h2 id="company" className="mb-2 font-semibold">Company details on documents</h2>
+          <form action={saveCompanyDetails} className="card grid gap-4 p-5 sm:grid-cols-2">
+            <label className="text-sm font-medium">Legal name<input name="legal_name" defaultValue={t.legal_name ?? ""} maxLength={150} className="input mt-1" /></label>
+            <label className="text-sm font-medium">GSTIN<input name="gstin" defaultValue={t.gstin ?? ""} maxLength={15} className="input mt-1" /></label>
+            <label className="text-sm font-medium sm:col-span-2">Address<textarea name="address" defaultValue={t.address ?? ""} maxLength={400} rows={2} className="input mt-1 py-2" /></label>
+            <label className="text-sm font-medium">Phone<input name="phone" defaultValue={t.phone ?? ""} className="input mt-1" /></label>
+            <label className="text-sm font-medium">Email<input name="email" type="email" defaultValue={t.contact_email ?? ""} className="input mt-1" /></label>
+            <label className="text-sm font-medium sm:col-span-2">Bank details (printed on invoices)<textarea name="bank" defaultValue={t.bank_details ?? ""} maxLength={400} rows={2} className="input mt-1 py-2" /></label>
+            <div className="sm:col-span-2"><SubmitButton>Save details</SubmitButton></div></form></section>
+      )}
+      <section className="mt-8" aria-labelledby="cf"><h2 id="cf" className="mb-2 font-semibold">Custom fields</h2>
+        <p className="mb-2 max-w-prose text-sm text-muted">Add up to 10 fields per record type. Fields are data only: they never change prices, tax or accounting. Switching a field off hides it from new records and keeps what was already entered. A field that becomes required later does not invalidate existing records.</p>
+        <Table head={["Record", "Key", "Label", "Type", "Required", "Status", ""]}>{(cfDefs ?? []).map((d: any) => <tr key={d.id}><td className="td">{d.entity.replace("_", " ")}</td><td className="td font-mono text-xs">{d.key}</td><td className="td">{d.label}</td><td className="td">{d.type}{d.options ? ` (${d.options.join(", ")})` : ""}</td><td className="td">{d.required ? "Yes" : "No"}</td><td className="td">{d.active ? "Active" : "Off"}</td>
+          <td className="td">{owner && <form action={toggleCustomField}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="active" value={String(!d.active)} /><button className="btn">{d.active ? "Turn off" : "Turn on"}</button></form>}</td></tr>)}{!cfDefs?.length && <tr><td className="td text-muted" colSpan={7}>No custom fields.</td></tr>}</Table>
+        {owner && <form action={saveCustomField} className="card mt-3 grid gap-3 p-4 sm:grid-cols-3">
+          <label className="text-sm">Record<select name="entity" className="input mt-1"><option value="customer">Customer</option><option value="supplier">Supplier</option><option value="item">Item</option><option value="sales_order">Sales order</option></select></label>
+          <label className="text-sm">Key (a–z, 0–9, _)<input name="key" required pattern="[a-z][a-z0-9_]{0,29}" className="input mt-1" placeholder="region" /></label>
+          <label className="text-sm">Label<input name="label" required maxLength={60} className="input mt-1" placeholder="Sales region" /></label>
+          <label className="text-sm">Type<select name="type" className="input mt-1"><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option><option value="select">Choice list</option><option value="checkbox">Yes / no</option></select></label>
+          <label className="text-sm sm:col-span-2">Choices (for a choice list; one per line or comma-separated)<input name="options" className="input mt-1" placeholder="North, South, East, West" /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="required" className="h-5 w-5" /> Required (orders: before confirming)</label>
+          <div className="sm:col-span-3"><SubmitButton>Add field</SubmitButton></div></form>}
+      </section>
+      <section className="mt-8" aria-labelledby="tpl"><h2 id="tpl" className="mb-2 font-semibold">Document templates</h2>
+        <p className="mb-2 max-w-prose text-sm text-muted">Header and footer text for printed documents. Plain text only; you may use {"{{company.name}}"}, {"{{company.address}}"}, {"{{company.gstin}}"}, {"{{company.phone}}"}, {"{{company.email}}"}, {"{{company.bank}}"}, {"{{doc.number}}"}, {"{{doc.date}}"}, {"{{doc.total}}"}, {"{{party.name}}"}, {"{{party.gstin}}"}. Every save is a new version that applies from its effective date; older documents keep the wording that was in force when they were issued.</p>
+        <div className="grid gap-3 md:grid-cols-2">{[["invoice", "Tax invoice"], ["sales_order", "Sales order"], ["delivery_note", "Delivery note"], ["purchase_order", "Purchase order"]].map(([k, label]) => {
+          const cur = (tplVersions ?? []).find((v: any) => v.doc_type === k) as any;
+          return (
+            <div key={k} className="card p-4"><p className="font-semibold">{label} <span className="text-xs font-normal text-muted">{cur ? `v${cur.version}, from ${cur.effective_from}` : "default layout"}</span></p>
+              {owner ? (
+                <form action={saveTemplate} className="mt-2 space-y-2"><input type="hidden" name="doc_type" value={k} />
+                  <label className="block text-sm">Header text<textarea name="header" rows={2} maxLength={600} defaultValue={cur?.header_text ?? ""} className="input mt-1 py-2" /></label>
+                  <label className="block text-sm">Footer / terms<textarea name="footer" rows={3} maxLength={1000} defaultValue={cur?.footer_text ?? ""} className="input mt-1 py-2" /></label>
+                  <div className="flex flex-wrap gap-4 text-sm"><label className="flex items-center gap-2"><input type="checkbox" name="show_gstin" defaultChecked={cur?.show_gstin ?? true} className="h-5 w-5" /> GSTIN</label><label className="flex items-center gap-2"><input type="checkbox" name="show_bank" defaultChecked={cur?.show_bank ?? true} className="h-5 w-5" /> Bank details</label><label className="flex items-center gap-2"><input type="checkbox" name="show_tax" defaultChecked={cur?.show_tax_breakup ?? true} className="h-5 w-5" /> Tax breakup</label></div>
+                  <label className="block text-sm">Effective from<input name="from" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className="input mt-1" /></label>
+                  <SubmitButton variant="plain">Save as new version</SubmitButton></form>
+              ) : <p className="mt-2 text-sm text-muted">Only the owner can edit templates.</p>}
+            </div>); })}</div>
+      </section>
       <h2 className="mb-2 mt-8 font-semibold">Audit trail (latest)</h2>
       <Table head={["When", "Action", "Record type", "Fields changed"]}>{(audit ?? []).map((a: any, i: number) => <tr key={i}><td className="td">{String(a.at).slice(0, 19).replace("T", " ")}</td><td className="td">{a.action}</td><td className="td">{a.table_name}</td><td className="td">{(a.changed_fields ?? []).join(", ") || "—"}</td></tr>)}</Table>
     </>

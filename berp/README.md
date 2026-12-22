@@ -24,13 +24,14 @@ balanced double-entry ledger underneath. Built from `Modular_Business_ERP_SaaS_F
 | Approval rules: amount thresholds route sales orders / purchase requests to a manager or owner, optionally manager-then-owner (two different people); routing stamped per request; no self-approval; effective-dated; time-boxed delegation (≤ 90 days, no loopholes) | Built, tested |
 | Batch / serial tracking with expiry: lots on receipts, adjustments, dispatch (earliest-expiry-first, expired stock refused), returns go back to their original lots; lot history for recalls; expiry report | Built, tested; tracked stock also moves through warehouse transfers and work-order spares |
 | Barcodes: item barcodes, Code 128 label sheets for items and lots, scan lookup page (USB/Bluetooth scanners type the code) | Built; encoder verified by an independent decoder |
+| Custom fields (text/number/date/choice/yes-no, ≤10 per record type, validated in the database; required-ness never invalidates old records) and versioned, effective-dated document templates with whitelisted placeholders; printable invoice / sales order / delivery note / purchase order with amount in words | Built, tested |
 | Read-only REST API with hashed, revocable, rate-limited keys (`/api/v1/*`) | Built, browser-tested |
 | Outbound webhooks: transactional outbox, HMAC-signed, retried with backoff, SSRF-guarded, delivery history and manual retry | Built, tested; **live delivery to a public URL not exercised** (sandbox has no outside network) |
 | Platform super-admin; audit trail (append-only) | Built, tested |
 
 ## Not built (separate scopes in the source document)
 
-Approval chains beyond manager→owner, custom fields and document templates, report builder, SSO/2FA,
+Approval chains beyond manager→owner, a visual template designer (templates are header/footer text only), report builder, SSO/2FA,
 unit conversions, handheld offline scanning,  courier
 integrations, payroll/attendance devices/recruitment, GST filing and e-invoicing, bank feeds, native apps,
 additional languages and currencies, and the manufacturing / restaurant / school / healthcare /
@@ -50,8 +51,8 @@ npm run dev
 ```bash
 npm run typecheck
 npm run test:unit   # money/tax rules, CSV validation, billing and webhook signatures, SSRF guards, design-token contrast
-npm run test:db     # real PostgreSQL (no Docker): all migrations, then 60 tests
-npm run test:e2e    # real PostgreSQL + real PostgREST + the built app + headless Chromium (66 checks)
+npm run test:db     # real PostgreSQL (no Docker): all migrations, then 66 tests
+npm run test:e2e    # real PostgreSQL + real PostgREST + the built app + headless Chromium (77 checks)
 ```
 
 `test:e2e` needs a PostgREST binary (`POSTGREST_BIN=/path/to/postgrest`, v12.x). Authentication is the

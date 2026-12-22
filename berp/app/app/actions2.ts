@@ -4,6 +4,8 @@ import { act, must, num, str } from "@/lib/action";
 import { parseInr } from "@/lib/rules/money";
 import { validateImport, type ImportKind } from "@/lib/rules/csv";
 import { requireCtx } from "@/lib/session";
+import { customFromForm } from "@/lib/customfields";
+import { validateTemplateText } from "@/lib/rules/template";
 
 // ---- credit notes
 export async function createCreditNote(f: FormData) {
@@ -218,4 +220,31 @@ export async function createDelegation(f: FormData) {
 }
 export async function revokeDelegation(f: FormData) {
   await act("/app/settings", "/app/settings", "Delegation ended", async (sb) => { must(await sb.rpc("revoke_delegation", { p_id: str(f, "id") })); });
+}
+
+// ---- custom fields, company details, document templates
+export async function saveCustomField(f: FormData) {
+  await act("/app/settings", "/app/settings", "Field added", async (sb) => {
+    const opts = str(f, "options").split(/[\n,]/).map((o) => o.trim()).filter(Boolean);
+    must(await sb.rpc("save_custom_field", { p_entity: str(f, "entity"), p_key: str(f, "key"), p_label: str(f, "label"), p_type: str(f, "type"), p_options: str(f, "type") === "select" ? opts : null, p_required: f.get("required") === "on" }));
+  });
+}
+export async function toggleCustomField(f: FormData) {
+  await act("/app/settings", "/app/settings", "Field updated", async (sb) => { must(await sb.rpc("set_custom_field_active", { p_id: str(f, "id"), p_active: str(f, "active") === "true" })); });
+}
+export async function saveOrderCustom(f: FormData) {
+  const id = str(f, "id"); const back = `/app/sales/${id}`;
+  await act(back, back, "Order details saved", async (sb) => { must(await sb.rpc("set_order_custom", { p_order: id, p_custom: await customFromForm(sb, "sales_order", f, { enforceRequired: false }) })); });
+}
+export async function saveCompanyDetails(f: FormData) {
+  await act("/app/settings", "/app/settings", "Company details saved", async (sb) => {
+    const t = (await sb.rpc("current_tenant")).data;
+    must(await sb.from("tenants").update({ legal_name: str(f, "legal_name") || null, address: str(f, "address") || null, gstin: str(f, "gstin").toUpperCase() || null, phone: str(f, "phone") || null, contact_email: str(f, "email") || null, bank_details: str(f, "bank") || null }).eq("id", t).select("id"));
+  });
+}
+export async function saveTemplate(f: FormData) {
+  await act("/app/settings", "/app/settings", "Template saved as a new version", async (sb) => {
+    for (const k of ["header", "footer"]) { const bad = validateTemplateText(str(f, k)); if (bad) throw new Error(`${k === "header" ? "Header" : "Footer"}: ${bad}`); }
+    must(await sb.rpc("save_document_template", { p_type: str(f, "doc_type"), p_from: str(f, "from") || new Date().toISOString().slice(0, 10), p_header: str(f, "header"), p_footer: str(f, "footer"), p_gstin: f.get("show_gstin") === "on", p_bank: f.get("show_bank") === "on", p_tax: f.get("show_tax") === "on" }));
+  });
 }

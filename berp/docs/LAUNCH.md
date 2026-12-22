@@ -4,7 +4,7 @@ Everything the application can do without your accounts or decisions is built an
 The items below need accounts, keys or sign-off. Nothing here has been done for you.
 
 ## 1. Infrastructure (once)
-1. Create a Supabase project (Mumbai for INR customers). `supabase link`, then `supabase db push` (migrations 0100–1300 in order).
+1. Create a Supabase project (Mumbai for INR customers). `supabase link`, then `supabase db push` (migrations 0100–1400 in order).
 2. Auth → enable email confirmations, set Site URL / redirect URLs to the production domain, configure SMTP so verification mail leaves from your domain.
 3. Sign up yourself, then promote: `insert into public.platform_admins select id from auth.users where email='you@…';`
 4. Deploy `berp/` (Vercel / Render / Hostinger Node). Environment:

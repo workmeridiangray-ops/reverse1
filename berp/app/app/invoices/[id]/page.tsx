@@ -25,7 +25,7 @@ export default async function Invoice({ params, searchParams }: { params: Promis
   const canCredit = ["owner", "manager", "accountant"].includes(ctx.role) && balance > 0;
   return (
     <>
-      <PageHeader title={inv.number} sub={`${inv.customers?.name}${inv.customers?.gstin ? ` · GSTIN ${inv.customers.gstin}` : ""} · ${inv.invoice_date}`} actions={<Status value={inv.status} />} />
+      <PageHeader title={inv.number} actions={<><Status value={inv.status} /><a className="btn" href={`/doc/invoice/${id}`} target="_blank" rel="noreferrer">Print</a></>} sub={`${inv.customers?.name}${inv.customers?.gstin ? ` · GSTIN ${inv.customers.gstin}` : ""} · ${inv.invoice_date}`} />
       <Flash ok={q.ok} error={q.error} />
       <Table head={["Item", "Qty", "Unit price", "Disc", "Net", "Tax"]} numeric={[1, 2, 3, 4, 5]}>
         {(lines ?? []).map((l: any) => <tr key={l.id}><td className="td">{l.items?.sku} · {l.items?.name}</td><td className="td num"><Qty v={l.qty} /></td><td className="td num"><Money paise={Number(l.unit_price_paise)} /></td><td className="td num">{l.discount_bp / 100}%</td><td className="td num"><Money paise={Number(l.net_paise)} /></td><td className="td num"><Money paise={Number(l.tax_paise)} /> <span className="text-xs text-muted">@{l.tax_rate_bp / 100}%</span></td></tr>)}
