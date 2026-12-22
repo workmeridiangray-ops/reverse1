@@ -40,5 +40,14 @@ p.once("dialog", (d) => d.accept()); { const f = form(p, "Activate"); await f.lo
 const pump = (await db.query("select id from items where company_id=$1 and code='SAMPLE-PUMP'", [cid])).rows[0].id;
 await p.goto(base + "/app/items/" + pump); { const f = form(p, "Save changes"); await f.locator("[name=std]").fill("1.00"); await f.locator('button[type=submit]').click(); ok("item form cannot bypass the cost version", await seen(p, "The standard cost comes from cost version")); }
 
+// ---- platform staff: limits and incidents ----
+const boss = await newPage(); const staff = `staff${s}@x.test`; await signup(boss, "Sam Staff", staff, "Staff " + s); await db.query("update users set platform_role='owner' where email=$1", [staff]);
+await boss.goto(base + "/admin/businesses?q=" + encodeURIComponent(company)); await boss.click("text=Account actions"); { const f = form(boss, "Set limit"); await f.locator("[name=kind]").selectOption("plants"); await f.locator("[name=max]").fill("7"); await f.locator("[name=reason]").fill("Pilot agreement"); await f.locator("button").click(); ok("limit override listed on the business", await seen(boss, "agreed limit")); }
+await p.goto(base + "/app/settings/billing"); ok("company sees its agreed limit", /plants \(agreed limit\)\s*\d+ \/ 7/i.test(await p.locator("main").innerText()));
+await boss.goto(base + "/admin/incidents"); { const f = form(boss, "Open incident"); await f.locator("[name=title]").fill("Email is delayed " + s); await f.locator("[name=severity]").selectOption("major"); await f.locator("[name=affected]").fill("Email"); await f.locator("[name=public]").check(); await f.locator("[name=body]").fill("Our mail provider is slow."); await f.locator("button").click(); await seen(boss, "opened."); }
+await p.goto(base + "/app"); ok("open incident shows as a banner", await seen(p, "Email is delayed " + s)); await p.goto(base + "/status"); ok("public status page shows the update", await seen(p, "Our mail provider is slow."));
+{ const f = form(boss, "Post update"); await f.locator("[name=status]").selectOption("resolved"); await f.locator("[name=body]").fill("Delivery is back to normal."); await f.locator("button").click(); await seen(boss, "Delivery is back to normal."); } await shot(boss, "incidents");
+await p.goto(base + "/app"); ok("banner clears once resolved", (await p.locator("text=Email is delayed " + s).count()) === 0);
+
 //--next--
 ok("no page errors", errs.length === 0, errs.join(" | ")); await b.close(); await db.end(); console.log(failed ? `${failed} FAILED` : "all passed"); process.exit(failed ? 1 : 0);

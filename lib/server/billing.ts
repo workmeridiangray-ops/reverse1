@@ -19,8 +19,16 @@ export async function subscriptionOf(companyId: string) {
   return (await plat(`select s.*, v.max_users, v.max_plants, v.max_items, v.price_monthly_paise, v.price_yearly_paise, p.name plan_name, p.code plan_code, v.version plan_version
     from subscriptions s join plan_versions v on v.id=s.plan_version_id join plans p on p.id=v.plan_id where s.company_id=$1 order by s.created_at desc limit 1`, [companyId])).rows[0];
 }
-/** Limits that apply right now: paid plan, or the starter plan during trial. */
+/** Limits agreed with one company outside its plan. An expired override stops applying by itself. */
+export async function overridesOf(companyId: string): Promise<Partial<Record<"users" | "plants" | "items", number>>> {
+  return Object.fromEntries((await plat("select kind, max_value from company_limit_overrides where company_id=$1 and revoked_at is null and (expires_at is null or expires_at > now())", [companyId])).rows.map((r) => [r.kind, r.max_value]));
+}
+/** Limits that apply right now: paid plan, or the starter plan during trial, with any override for this company on top. */
 export async function limitsOf(companyId: string) {
+  const base = await planLimits(companyId), over = await overridesOf(companyId);
+  return { ...base, ...over, overridden: Object.keys(over) as ("users" | "plants" | "items")[] };
+}
+async function planLimits(companyId: string) {
   const s = await subscriptionOf(companyId);
   if (s && ["active", "trialing", "past_due"].includes(s.status)) return { users: s.max_users, plants: s.max_plants, items: s.max_items, plan: s.plan_name, status: s.status as string };
   const v = (await currentPlanVersions())[0];
@@ -38,7 +46,7 @@ export async function assertWithin(companyId: string, kind: "users" | "plants" |
   const co = (await plat("select status, trial_ends_at from companies where id=$1", [companyId])).rows[0];
   if (co.status === "trial" && co.trial_ends_at && new Date(co.trial_ends_at) < new Date()) throw new UserError("Your trial has ended. Choose a plan under Settings → Billing to continue.", "plan");
   const lim = await limitsOf(companyId), use = await usageOf(companyId);
-  if (use[kind] + adding > lim[kind]) throw new UserError(`Your ${lim.plan} plan allows ${lim[kind]} ${kind}. Upgrade under Settings → Billing to add more.`, "plan-limit");
+  if (use[kind] + adding > lim[kind]) throw new UserError(lim.overridden.includes(kind) ? `Your agreed limit is ${lim[kind]} ${kind}. Contact support to change it.` : `Your ${lim.plan} plan allows ${lim[kind]} ${kind}. Upgrade under Settings → Billing to add more.`, "plan-limit");
 }
 export function priceFor(v: { price_monthly_paise: number; price_yearly_paise: number }, cycle: Cycle) { return cycle === "yearly" ? Number(v.price_yearly_paise) : Number(v.price_monthly_paise); }
 /** Proration for a mid-period upgrade: pay the price difference for the unused fraction of the current period. */
@@ -57,7 +65,8 @@ export async function planChangePreview(companyId: string, versionId: string, cy
   const v = (await plat("select v.*, p.name from plan_versions v join plans p on p.id=v.plan_id where v.id=$1", [versionId])).rows[0];
   if (!v) throw new UserError("Plan not found.");
   const use = await usageOf(companyId); const sub = await subscriptionOf(companyId);
-  const excess = (["users", "plants", "items"] as const).filter((k) => use[k] > v[`max_${k}`]).map((k) => ({ kind: k, using: use[k], allowed: v[`max_${k}`] as number }));
+  const over = await overridesOf(companyId);   // an agreed override outlives a plan change
+  const excess = (["users", "plants", "items"] as const).map((k) => ({ kind: k, using: use[k], allowed: over[k] ?? (v[`max_${k}`] as number) })).filter((e) => e.using > e.allowed);
   let base = priceFor(v, cycle); let note = "";
   if (sub && sub.status === "active" && new Date(sub.period_end) > new Date() && sub.cycle === cycle) {
     const old = cycle === "yearly" ? Number(sub.price_yearly_paise) : Number(sub.price_monthly_paise);

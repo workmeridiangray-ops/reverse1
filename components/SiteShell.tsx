@@ -20,7 +20,7 @@ export async function SiteShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm sm:grid-cols-4">
           <div><div className="font-semibold text-brand">Forgeline</div><p className="mt-2 text-muted">Manufacturing ERP and production planning for discrete manufacturers.</p></div>
           <div><div className="font-medium">Product</div><ul className="mt-2 space-y-1 text-muted"><li><Link href="/product">Features</Link></li><li><Link href="/solutions">Industries</Link></li><li><Link href="/pricing">Pricing</Link></li><li><Link href="/addons">Add-ons</Link></li><li><Link href="/updates">Updates</Link></li></ul></div>
-          <div><div className="font-medium">Company</div><ul className="mt-2 space-y-1 text-muted"><li><Link href="/demo">Request a demo</Link></li><li><Link href="/contact">Contact</Link></li><li><Link href="/help">Help</Link></li></ul></div>
+          <div><div className="font-medium">Company</div><ul className="mt-2 space-y-1 text-muted"><li><Link href="/demo">Request a demo</Link></li><li><Link href="/contact">Contact</Link></li><li><Link href="/help">Help</Link></li><li><Link href="/status">Service status</Link></li></ul></div>
           <div><div className="font-medium">Legal</div><ul className="mt-2 space-y-1 text-muted"><li><Link href="/legal/terms">Terms</Link></li><li><Link href="/legal/privacy">Privacy</Link></li><li><Link href="/legal/refunds">Refunds</Link></li><li><Link href="/legal/security">Security</Link></li></ul></div>
         </div>
       </footer>

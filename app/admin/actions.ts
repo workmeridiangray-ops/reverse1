@@ -7,6 +7,7 @@ import { auditPlat } from "@/lib/server/audit";
 import { retryJob } from "@/lib/server/jobs";
 import { processWebhookEvent } from "@/lib/server/billing";
 import { sendEmail } from "@/lib/server/mail";
+import * as pf from "@/lib/server/platform";
 import { parseRupees } from "@/lib/domain/money";
 
 const need = (fd: FormData, k: string, l: string) => { const v = str(fd, k); if (!v) throw new UserError(`${l} is required.`); return v; };
@@ -57,3 +58,11 @@ export const setPlatformRole = admin(["owner"], async (fd, uid) => {
   const r = await plat("update users set platform_role=$2 where lower(email)=$1 returning id", [email, role]); if (!r.rowCount) throw new UserError("No user with that email — they must sign up first.");
   await auditPlat({ userId: uid }, "platform.staff_role", "user", r.rows[0].id, { role }); return "Updated.";
 });
+export const setLimitAction = admin(["billing"], async (fd, uid) => {
+  const max = str(fd, "max") === "" ? NaN : Number(str(fd, "max")); const kind = need(fd, "kind", "Limit") as pf.LimitKind;
+  const r = await pf.setLimitOverride(uid, { companyId: need(fd, "id", "Company"), kind, max, reason: str(fd, "reason"), expires: str(fd, "expires") || undefined });
+  return r.below ? `Saved. They already use ${r.using} ${kind}, so nothing is removed but they cannot add more.` : "Limit saved. It applies immediately.";
+});
+export const removeLimitAction = admin(["billing"], async (fd, uid) => { await pf.removeLimitOverride(uid, need(fd, "id", "Override")); return "Removed. The plan limit applies again."; });
+export const openIncidentAction = admin(["techops", "support"], async (fd, uid) => { const r = await pf.openIncident(uid, { title: str(fd, "title"), severity: str(fd, "severity") as pf.Severity, affected: str(fd, "affected"), body: str(fd, "body"), public: fd.get("public") === "on" }); return `Incident ${r.number} opened.`; });
+export const updateIncidentAction = admin(["techops", "support"], async (fd, uid) => { await pf.updateIncident(uid, need(fd, "id", "Incident"), str(fd, "status") as pf.IncidentStatus, str(fd, "body"), fd.get("public") === "on"); return "Update posted."; });

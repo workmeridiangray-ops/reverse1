@@ -2,6 +2,7 @@ import Link from "next/link";
 import { logoutAction, switchWorkspaceAction } from "@/app/(auth)/actions";
 import { can, type Perm, type Role, ROLE_LABEL } from "@/lib/server/perms";
 import { plat } from "@/lib/server/db";
+import { activePublicIncident } from "@/lib/server/platform";
 import type { CompanyAuth } from "@/lib/server/auth";
 
 const NAV: { group: string; items: [string, string, Perm | null][] }[] = [
@@ -22,6 +23,7 @@ export async function AppShell({ auth, children }: { auth: CompanyAuth; children
   const role = auth.membership.role as Role;
   const mems = (await plat("select c.id, c.name from memberships m join companies c on c.id=m.company_id where m.user_id=$1 and m.active order by c.name", [auth.user.id])).rows;
   const unread = (await plat("select count(*)::int n from notifications where user_id=$1 and read_at is null", [auth.user.id])).rows[0].n;
+  const incident = await activePublicIncident();
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter(([, , p]) => !p || can(role, p)) })).filter((g) => g.items.length);
   const sub = auth.company.status;
   const navEl = (<nav aria-label="Application" className="space-y-4 text-sm">{groups.map((g) => (
@@ -45,6 +47,7 @@ export async function AppShell({ auth, children }: { auth: CompanyAuth; children
               <Link className="block rounded px-2 py-2 hover:bg-sunken" href="/app/profile">Profile & security</Link><Link className="block rounded px-2 py-2 hover:bg-sunken" href="/workspaces">Switch workspace</Link>
               <form action={logoutAction}><button className="w-full rounded px-2 py-2 text-left hover:bg-sunken">Sign out</button></form></div></details>
         </header>
+        {incident && <div role="status" className={`px-4 py-2 text-sm ${incident.severity === "minor" ? "bg-[#FBF0D9] text-warn" : "bg-[#FBE6E6] text-danger"}`}><b>Service issue:</b> {incident.title}. <Link className="underline" href="/status">See the latest update</Link></div>}
         {!auth.user.verified && <div className="bg-[#FBF0D9] px-4 py-2 text-sm text-warn">Please verify your email. <Link className="underline" href="/app/profile">Resend the link</Link></div>}
         <main id="main">{children}</main>
       </div>
