@@ -76,6 +76,8 @@ interface Scenario {
   payments?: number[];
   final?: { status: InsuranceStatus; insurerPaid?: number };
   state?: InvoiceState; // default issued
+  /** [payment index, amount]: requested by reception, then approved by an administrator */
+  refunds?: Array<[number, number]>;
 }
 
 const SCENARIOS: Scenario[] = [
@@ -97,6 +99,11 @@ const SCENARIOS: Scenario[] = [
   { name: "claim withdrawn", lines: [[1, 10000]], claim: 8000, payments: [2000], final: { status: "none" } },
   { name: "big numbers", lines: [[10000, 99_999_999]], payments: [1] },
   { name: "odd cents", lines: [[3, 333], [7, 1]], claim: 1, payments: [999] },
+  { name: "partial refund after full payment", lines: [[1, 10000]], payments: [10000], refunds: [[0, 3000]] },
+  { name: "refund everything", lines: [[1, 10000]], payments: [4000, 6000], refunds: [[0, 4000], [1, 6000]] },
+  { name: "refund the second of two payments", lines: [[1, 10000]], payments: [6000, 4000], refunds: [[1, 4000]] },
+  { name: "refund while the insurer is settled", lines: [[1, 10000]], claim: 8000, payments: [2000], final: { status: "settled", insurerPaid: 6100 }, refunds: [[0, 500]] },
+  { name: "several refunds on one payment", lines: [[1, 9999]], payments: [9999], refunds: [[0, 1], [0, 2], [0, 3333]] },
 ];
 
 describe("invoice row parity (TS summarizeInvoice vs SQL invoice_balances)", () => {
@@ -121,8 +128,16 @@ describe("invoice row parity (TS summarizeInvoice vs SQL invoice_balances)", () 
         if (sc.claim !== undefined) {
           await q(`update public.invoices set insurance_status = 'pending', insurance_claimed_minor = $2 where id = $1`, [id, sc.claim]);
         }
+        const paymentIds: string[] = [];
         for (const p of sc.payments ?? []) {
-          await q(`insert into public.payments (clinic_id, invoice_id, amount_minor, method) values ($1, $2, $3, 'cash')`, [CLINIC_A, id, p]);
+          const [pm] = await q<{ id: string }>(`insert into public.payments (clinic_id, invoice_id, amount_minor, method) values ($1, $2, $3, 'cash') returning id`, [CLINIC_A, id, p]);
+          paymentIds.push(pm!.id);
+        }
+        for (const [idx, amount] of sc.refunds ?? []) {
+          const [rf] = await q<{ id: string }>(
+            `insert into public.refunds (clinic_id, invoice_id, payment_id, amount_minor, reason, requested_by, patient_id) values ($1, $2, $3, $4, 'Parity test refund', $5, $6) returning id`,
+            [CLINIC_A, id, paymentIds[idx], amount, "a0000000-0000-4000-8000-000000000004", ID.george]);
+          await q(`update public.refunds set status = 'approved', decided_by = $2 where id = $1`, [rf!.id, "a0000000-0000-4000-8000-000000000001"]);
         }
         if (sc.final) {
           await q(`update public.invoices set insurance_status = $2, insurance_paid_minor = $3 where id = $1`, [
@@ -134,7 +149,7 @@ describe("invoice row parity (TS summarizeInvoice vs SQL invoice_balances)", () 
       }
 
       const [db] = await q<Record<string, number | string>>(
-        `select total_minor, patient_paid_minor, insurance_paid_minor, insurance_adjustment_minor,
+        `select total_minor, patient_paid_minor, refunded_minor, insurance_paid_minor, insurance_adjustment_minor,
                 patient_responsibility_minor, balance_due_minor, patient_due_now_minor, payment_status
          from public.invoice_balances where invoice_id = $1`,
         [id],
@@ -149,6 +164,7 @@ describe("invoice row parity (TS summarizeInvoice vs SQL invoice_balances)", () 
         state: stored!.state,
         lines: sc.lines.map(([quantity, unitPriceMinor]) => ({ quantity, unitPriceMinor })),
         paymentsMinor: finalState === "issued" ? (sc.payments ?? []) : [],
+        refundsMinor: finalState === "issued" ? (sc.refunds ?? []).map(([, a]) => a) : [],
         insuranceStatus: stored!.insurance_status,
         insuranceClaimedMinor: stored!.insurance_claimed_minor,
         insurancePaidMinor: stored!.insurance_paid_minor,
@@ -157,6 +173,7 @@ describe("invoice row parity (TS summarizeInvoice vs SQL invoice_balances)", () 
       expect(db).toEqual({
         total_minor: ts.totalMinor,
         patient_paid_minor: ts.patientPaidMinor,
+        refunded_minor: ts.refundedMinor,
         insurance_paid_minor: ts.insurancePaidMinor,
         insurance_adjustment_minor: ts.insuranceAdjustmentMinor,
         patient_responsibility_minor: ts.patientResponsibilityMinor,

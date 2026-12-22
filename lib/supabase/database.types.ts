@@ -679,6 +679,62 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"refunds": {
+                  Row: {
+                    "amount_minor": number,"clinic_id": string,"decided_at": string | null,"decided_by": string | null,"decision_note": string | null,"id": string,"invoice_id": string,"patient_id": string,"payment_id": string,"reason": string,"requested_at": string,"requested_by": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_minor": number,"clinic_id": string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"id"?: string,"invoice_id": string,"patient_id": string,"payment_id": string,"reason": string,"requested_at"?: string,"requested_by": string,"status"?: string
+                  }
+                  Update: {
+                    "amount_minor"?: number,"clinic_id"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"decision_note"?: string | null,"id"?: string,"invoice_id"?: string,"patient_id"?: string,"payment_id"?: string,"reason"?: string,"requested_at"?: string,"requested_by"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "refunds_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "refunds_decided_by_clinic_id_fkey"
+      columns: ["decided_by","clinic_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "refunds_invoice_id_clinic_id_fkey"
+      columns: ["invoice_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "invoice_balances"
+      referencedColumns: ["invoice_id","clinic_id"]
+    },{
+      foreignKeyName: "refunds_invoice_id_clinic_id_fkey"
+      columns: ["invoice_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "refunds_patient_id_clinic_id_fkey"
+      columns: ["patient_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "refunds_payment_id_clinic_id_fkey"
+      columns: ["payment_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "payments"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "refunds_requested_by_clinic_id_fkey"
+      columns: ["requested_by","clinic_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id","clinic_id"]
+    }
+                  ]
                 },"rooms": {
                   Row: {
                     "clinic_id": string,"created_at": string,"id": string,"kind": string,"name": string,"out_of_service": boolean,"updated_at": string
@@ -782,7 +838,7 @@ isOneToOne: false
           Views: {
             "invoice_balances": {
                   Row: {
-                    "appointment_id": string | null,"balance_due_minor": number | null,"clinic_id": string,"created_at": string,"currency": string,"insurance_adjustment_minor": number | null,"insurance_claimed_minor": number | null,"insurance_paid_minor": number | null,"insurance_status": Database["public"]['Enums']["insurance_status"],"invoice_id": string,"issued_at": string | null,"number": string,"patient_due_now_minor": number | null,"patient_id": string,"patient_paid_minor": number | null,"patient_responsibility_minor": number | null,"payment_status": string | null,"state": Database["public"]['Enums']["invoice_state"],"total_minor": number | null
+                    "appointment_id": string | null,"balance_due_minor": number | null,"clinic_id": string,"created_at": string,"currency": string,"insurance_adjustment_minor": number | null,"insurance_claimed_minor": number | null,"insurance_paid_minor": number | null,"insurance_status": Database["public"]['Enums']["insurance_status"],"invoice_id": string,"issued_at": string | null,"number": string,"patient_due_now_minor": number | null,"patient_id": string,"patient_paid_minor": number | null,"patient_responsibility_minor": number | null,"payment_status": string | null,"refunded_minor": number | null,"state": Database["public"]['Enums']["invoice_state"],"total_minor": number | null
                   }
                   ComputedFields: never
                   Relationships: [

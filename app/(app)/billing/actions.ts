@@ -6,6 +6,7 @@ import { friendlyDbError } from "@/lib/data/errors";
 import { getInvoice } from "@/lib/data/billing";
 import { type InsuranceStatus, validateInsurance, validatePayment } from "@/lib/rules/invoice";
 import { lineTotal, MoneyError, parseMajor } from "@/lib/rules/money";
+import { decisionBlocker, refundableMinor, type RefundStatus, validateRefund } from "@/lib/rules/refunds";
 import { createClient } from "@/lib/supabase/server";
 
 const INSURANCE: readonly InsuranceStatus[] = ["none", "pending", "settled", "denied"];
@@ -139,4 +140,65 @@ export async function recordPayment(form: FormData): Promise<void> {
   if (error) back(id, { error: friendlyDbError(error.message) });
   revalidatePath("/reception");
   back(id, { ok: "Payment recorded." });
+}
+
+/* ------------------------------ refunds ------------------------------ */
+
+export async function requestRefund(form: FormData): Promise<void> {
+  const session = await requireRole("admin", "receptionist");
+  const id = String(form.get("invoice_id") ?? "");
+  const paymentId = String(form.get("payment_id") ?? "");
+  const reason = String(form.get("reason") ?? "");
+  let amount = 0;
+  try {
+    amount = parseMajor(String(form.get("amount") ?? ""), session.clinic.currency);
+  } catch (e) {
+    back(id, { error: e instanceof MoneyError ? e.message : "Check the amount." });
+  }
+  const supabase = await createClient();
+  const inv = await getInvoice(supabase, id);
+  if (!inv) back(id, { error: "Invoice not found." });
+  const pay = inv.payments.find((p) => p.id === paymentId);
+  if (!pay) back(id, { error: "That payment is not on this invoice." });
+  const reserved = inv.refunds.filter((r) => r.payment_id === paymentId && (r.status === "pending" || r.status === "approved")).reduce((a, r) => a + Number(r.amount_minor), 0);
+  const errors = validateRefund({ amountMinor: amount, refundableMinor: refundableMinor(Number(pay.amount_minor), reserved), reason });
+  const first = errors.amount ?? errors.reason;
+  if (first) back(id, { error: first });
+  const { error } = await supabase.from("refunds").insert({
+    clinic_id: session.clinic.id, invoice_id: id, payment_id: paymentId, patient_id: inv.invoice.patient_id, amount_minor: amount,
+    reason: reason.trim(), requested_by: session.userId,
+  });
+  if (error) back(id, { error: friendlyDbError(error.message) });
+  revalidatePath("/billing/refunds");
+  back(id, { ok: "Refund requested. An administrator other than you must approve it." });
+}
+
+export async function decideRefund(form: FormData): Promise<void> {
+  const session = await requireRole("admin");
+  const refundId = String(form.get("refund_id") ?? "");
+  const decision = String(form.get("decision") ?? "");
+  const to = (params: Record<string, string>): never => { revalidatePath("/billing/refunds"); redirect(`/billing/refunds?${new URLSearchParams(params)}`); };
+  if (decision !== "approved" && decision !== "declined") to({ error: "Choose approve or decline." });
+  const supabase = await createClient();
+  const { data: r } = await supabase.from("refunds").select("status, requested_by").eq("id", refundId).maybeSingle();
+  if (!r) to({ error: "That request could not be found." });
+  const blocked = decisionBlocker({ status: r!.status as RefundStatus, requestedBy: r!.requested_by, decider: session.userId, deciderRole: "admin" });
+  if (blocked) to({ error: blocked });
+  const { error } = await supabase.from("refunds")
+    .update({ status: decision as "approved" | "declined", decision_note: String(form.get("note") ?? "").trim() || null })
+    .eq("id", refundId);
+  if (error) to({ error: friendlyDbError(error.message) });
+  revalidatePath("/billing");
+  to({ ok: decision === "approved" ? "Refund approved. Hand the money back to the patient." : "Refund declined." });
+}
+
+export async function cancelRefund(form: FormData): Promise<void> {
+  await requireRole("admin", "receptionist");
+  const refundId = String(form.get("refund_id") ?? "");
+  const invoiceId = String(form.get("invoice_id") ?? "");
+  const supabase = await createClient();
+  const { error } = await supabase.from("refunds").update({ status: "cancelled" }).eq("id", refundId);
+  revalidatePath("/billing/refunds");
+  if (error) back(invoiceId, { error: friendlyDbError(error.message) });
+  back(invoiceId, { ok: "Request cancelled." });
 }

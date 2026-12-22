@@ -41,6 +41,8 @@ export interface InvoiceInput {
   lines: readonly InvoiceLineInput[];
   /** Patient payments only. Each must be > 0. */
   paymentsMinor: readonly Minor[];
+  /** APPROVED refunds only (pending ones have not happened yet). Each must be > 0. */
+  refundsMinor?: readonly Minor[];
   insuranceStatus: InsuranceStatus;
   insuranceClaimedMinor: Minor;
   insurancePaidMinor: Minor;
@@ -48,7 +50,9 @@ export interface InvoiceInput {
 
 export interface InvoiceSummary {
   totalMinor: Minor;
+  /** payments minus approved refunds */
   patientPaidMinor: Minor;
+  refundedMinor: Minor;
   insurancePaidMinor: Minor;
   /** Claimed minus insurer paid, written off on settlement. 0 otherwise. */
   insuranceAdjustmentMinor: Minor;
@@ -112,7 +116,15 @@ export function summarizeInvoice(input: InvoiceInput): InvoiceSummary {
     assertNonNegative(p, "payment");
     if (p === 0) throw new InvoiceError("Payments must be greater than zero");
   }
-  const patientPaidMinor = sum(input.paymentsMinor);
+  const refunds = input.refundsMinor ?? [];
+  for (const r of refunds) {
+    assertNonNegative(r, "refund");
+    if (r === 0) throw new InvoiceError("Refunds must be greater than zero");
+  }
+  const refundedMinor = sum(refunds);
+  const receivedMinor = sum(input.paymentsMinor);
+  if (refundedMinor > receivedMinor) throw new InvoiceError("Refunds cannot exceed what was paid");
+  const patientPaidMinor = receivedMinor - refundedMinor;
   const ins = input.insuranceStatus;
   const claimed = ins === "none" ? 0 : input.insuranceClaimedMinor;
   const insurerPaid = ins === "settled" ? input.insurancePaidMinor : 0;
@@ -133,6 +145,7 @@ export function summarizeInvoice(input: InvoiceInput): InvoiceSummary {
   return {
     totalMinor,
     patientPaidMinor,
+    refundedMinor,
     insurancePaidMinor: insurerPaid,
     insuranceAdjustmentMinor,
     patientResponsibilityMinor,

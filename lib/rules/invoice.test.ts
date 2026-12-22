@@ -157,3 +157,20 @@ describe("patientOwesNow", () => {
     expect(patientOwesNow("draft")).toBe(false);
   });
 });
+
+describe("refunds on an invoice", () => {
+  const base = { state: "issued" as const, lines: [{ quantity: 1, unitPriceMinor: 10000 }], insuranceStatus: "none" as const, insuranceClaimedMinor: 0, insurancePaidMinor: 0 };
+  it("a refund reduces what the patient has paid and brings the balance back", () => {
+    const s = summarizeInvoice({ ...base, paymentsMinor: [10000], refundsMinor: [3000] });
+    expect(s).toMatchObject({ patientPaidMinor: 7000, refundedMinor: 3000, patientDueNowMinor: 3000, status: "partially_paid" });
+  });
+  it("refunding everything returns the invoice to unpaid", () => {
+    expect(summarizeInvoice({ ...base, paymentsMinor: [4000, 6000], refundsMinor: [4000, 6000] })).toMatchObject({ patientPaidMinor: 0, status: "unpaid" });
+  });
+  it("no refunds is the same as before", () => expect(summarizeInvoice({ ...base, paymentsMinor: [10000] })).toMatchObject({ refundedMinor: 0, status: "paid" }));
+  it("refunds cannot exceed payments; zero or negative refunds are refused", () => {
+    expect(() => summarizeInvoice({ ...base, paymentsMinor: [1000], refundsMinor: [1001] })).toThrow(/exceed/);
+    expect(() => summarizeInvoice({ ...base, paymentsMinor: [1000], refundsMinor: [0] })).toThrow(/greater than zero/);
+    expect(() => summarizeInvoice({ ...base, paymentsMinor: [1000], refundsMinor: [-5] })).toThrow();
+  });
+});

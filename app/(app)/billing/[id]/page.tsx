@@ -14,7 +14,8 @@ import type { InsuranceStatus, InvoiceState } from "@/lib/rules/invoice";
 import { lineTotal, toMajorString } from "@/lib/rules/money";
 import { INSURANCE_VISUAL, INVOICE_STATE_VISUAL, PAYMENT_VISUAL } from "@/lib/ui/status";
 import { createClient } from "@/lib/supabase/server";
-import { addLine, issueInvoice, recordPayment, removeLine, updateInsurance, voidInvoice } from "../actions";
+import { addLine, cancelRefund, issueInvoice, recordPayment, removeLine, requestRefund, updateInsurance, voidInvoice } from "../actions";
+import { refundableMinor } from "@/lib/rules/refunds";
 
 export const metadata: Metadata = { title: "Invoice" };
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const data = await getInvoice(supabase, id);
   if (!data) notFound();
   await logAccess(supabase, "invoices", id);
-  const { invoice: inv, balance: b, lines, payments, parityOk } = data;
+  const { invoice: inv, balance: b, lines, payments, refunds, parityOk } = data;
   const cur = inv.currency;
   const tz = session.clinic.timezone;
   const state = inv.state as InvoiceState;
@@ -122,15 +123,53 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 <Button type="submit" variant="primary">Record payment</Button>
               </form>
             ) : null}
-            <p className="mt-4 text-sm text-ink-500">Payments can't be edited or deleted. Partial payments are fine.</p>
+            <p className="mt-4 text-sm text-ink-500">Payments can't be edited or deleted. To give money back, request a refund below.</p>
           </Card>
+
+          {state === "issued" && payments.length > 0 ? (
+            <Card title="Refunds">
+              {refunds.length > 0 ? (
+                <ul className="mb-6 flex flex-col gap-3">
+                  {refunds.map((r) => (
+                    <li key={r.id} className="rounded border border-line p-3">
+                      <p className="font-bold"><Money minor={Number(r.amount_minor)} currency={cur} /> · <span className="capitalize">{r.status}</span></p>
+                      <p className="text-sm text-ink-700">{r.requester?.full_name} · <DateTimeText at={r.requested_at} timeZone={tz} /></p>
+                      <p className="mt-1">{r.reason}</p>
+                      {r.status === "pending" ? (
+                        <form action={cancelRefund} className="mt-2">
+                          <input type="hidden" name="refund_id" value={r.id} /><input type="hidden" name="invoice_id" value={id} />
+                          <Button type="submit" size="sm" variant="ghost">Cancel request<span className="sr-only"> for {toMajorString(Number(r.amount_minor), cur)}</span></Button>
+                        </form>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {payments.some((p) => refundableMinor(Number(p.amount_minor), refunds.filter((r) => r.payment_id === p.id && (r.status === "pending" || r.status === "approved")).reduce((a, r) => a + Number(r.amount_minor), 0)) > 0) ? (
+                <form action={requestRefund} className="grid items-end gap-4 border-t border-line pt-4 md:grid-cols-2">
+                  <input type="hidden" name="invoice_id" value={id} />
+                  <SelectField label="Payment to refund" name="payment_id">
+                    {payments.map((p) => {
+                      const left = refundableMinor(Number(p.amount_minor), refunds.filter((r) => r.payment_id === p.id && (r.status === "pending" || r.status === "approved")).reduce((a, r) => a + Number(r.amount_minor), 0));
+                      return left > 0 ? <option key={p.id} value={p.id}>{toMajorString(Number(p.amount_minor), cur)} {METHOD_LABEL[p.method as keyof typeof METHOD_LABEL]} (up to {toMajorString(left, cur)})</option> : null;
+                    })}
+                  </SelectField>
+                  <TextField label={`Amount (${cur})`} name="amount" inputMode="decimal" />
+                  <div className="md:col-span-2"><TextField label="Reason" name="reason" maxLength={300} hint="An administrator other than you must approve it." /></div>
+                  <div><Button type="submit" variant="secondary">Request refund</Button></div>
+                </form>
+              ) : <p className="text-ink-500">Everything paid has been refunded or is waiting for approval.</p>}
+              <p className="mt-4 text-sm"><Link href="/billing/refunds">All refund requests</Link></p>
+            </Card>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-gutter">
           <Card title="Balance" as="aside">
             <dl className="flex flex-col gap-2">
               <Row label="Total"><Money minor={b.totalMinor} currency={cur} /></Row>
-              <Row label="Paid by patient"><Money minor={b.patientPaidMinor} currency={cur} /></Row>
+              <Row label="Paid by patient (after refunds)"><Money minor={b.patientPaidMinor} currency={cur} /></Row>
+              {b.refundedMinor > 0 ? <Row label="Refunded"><Money minor={b.refundedMinor} currency={cur} /></Row> : null}
               {ins !== "none" ? <Row label="Claimed from insurer"><Money minor={Number(inv.insurance_claimed_minor)} currency={cur} /></Row> : null}
               {ins === "settled" ? <Row label="Paid by insurer"><Money minor={b.insurancePaidMinor} currency={cur} /></Row> : null}
               {b.insuranceAdjustmentMinor > 0 ? <Row label="Insurer adjustment (written off)"><Money minor={b.insuranceAdjustmentMinor} currency={cur} /></Row> : null}
@@ -174,7 +213,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                   <TextField label="Reason for voiding" name="void_reason" maxLength={200} />
                   <Button type="submit" variant="danger" size="sm">Void invoice</Button>
                 </form>
-              ) : <p className="text-sm text-ink-500">Invoices with payments can't be voided. Refunds arrive in a later phase.</p>}
+              ) : <p className="text-sm text-ink-500">Invoices with payments can't be voided. Use refunds to give money back.</p>}
             </Card>
           ) : null}
         </div>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { DateText, Money } from "@/components/ui/Format";
-import { EmptyState, PageHeader } from "@/components/ui/Layout";
+import { Alert, EmptyState, PageHeader } from "@/components/ui/Layout";
 import { Table, Td, Th } from "@/components/ui/Table";
 import { requireRole } from "@/lib/auth/session";
 import { sum } from "@/lib/rules/money";
@@ -41,12 +41,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const names = new Map((patients ?? []).map((p) => [p.id, `${p.given_name} ${p.family_name}`]));
   const tz = session.clinic.timezone;
   const currency = session.clinic.currency;
+  const { count: pendingRefunds } = await supabase.from("refunds").select("id", { count: "exact", head: true }).eq("status", "pending");
   const owedNow = sum(data.map((d) => Number(d.patient_due_now_minor ?? 0)));
 
   return (
     <>
       <PageHeader title="Billing" description={<>Patients owe <strong><Money minor={owedNow} currency={currency} /></strong> across the invoices shown.</>}
         actions={<ButtonLink href="/billing/new" variant="primary" icon="plus">New invoice</ButtonLink>} />
+      {pendingRefunds ? <div className="mb-gutter"><Alert tone="warn" title={`${pendingRefunds} refund ${pendingRefunds === 1 ? "request is" : "requests are"} waiting`}><Link href="/billing/refunds">Open refund requests</Link></Alert></div> : null}
       <nav aria-label="Filter invoices" className="mb-gutter">
         <ul className="flex flex-wrap gap-2">
           {Object.entries(FILTERS).map(([k, f]) => (
