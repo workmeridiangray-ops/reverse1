@@ -1,4 +1,4 @@
-// Browser test of capacity, putaway, cost versions, support view, two-factor QR, saved views, bulk approval, drafts and refunds.
+// Browser test of capacity, putaway, cost versions, limits, incidents and the support view.
 // Runs against a started instance (APP_URL) and its database (MIGRATE_DATABASE_URL). Uses the sandbox payment provider only.
 import { chromium } from "playwright";
 import pg from "pg";

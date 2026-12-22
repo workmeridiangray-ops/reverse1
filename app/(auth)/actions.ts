@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { pubAction, str } from "@/lib/server/action";
 import * as acc from "@/lib/server/accounts";
@@ -73,29 +74,31 @@ export const leadAction = pubAction(async (fd) => {
   return kind === "demo" ? "Demo request received. We’ll email you within one business day." : "Message sent. We’ll reply within one business day.";
 });
 // ---- profile & security (signed-in, not tenant-bound) ----
+const profileAction = (fn: Parameters<typeof pubAction>[0]) => pubAction(async (fd) => { const r = await fn(fd); revalidatePath("/app/profile"); return r; });   // the page shows the new state without a reload
 export const changePasswordAction = pubAction(async (fd) => {
   const a = await getAuth(); if (!a || "expired" in a) throw new UserError("Sign in again.");
   if (String(fd.get("next")) !== String(fd.get("confirm"))) throw new UserError("The new passwords do not match.");
   await changePassword(a.user.id, String(fd.get("current")), String(fd.get("next"))); return "Password updated.";
 });
-export const updateProfileAction = pubAction(async (fd) => {
+export const updateProfileAction = profileAction(async (fd) => {
   const a = await getAuth(); if (!a || "expired" in a) throw new UserError("Sign in again.");
   if (str(fd, "name").length < 2) throw new UserError("Enter your name.");
   await plat("update users set name=$2, notif_prefs=$3 where id=$1", [a.user.id, str(fd, "name"), JSON.stringify({ email: fd.get("email_n") === "on", inapp: fd.get("inapp_n") === "on" })]);
   return "Profile saved.";
 });
-export const startTotpAction = pubAction(async () => {
+export const startTotpAction = profileAction(async () => {
   const a = await getAuth(); if (!a || "expired" in a) throw new UserError("Sign in again.");
-  await plat("update users set totp_secret=$2, totp_enabled=false where id=$1", [a.user.id, newTotpSecret()]); return "Scan or enter the secret below, then confirm with a code.";
+  const r = await plat("update users set totp_secret=$2 where id=$1 and not totp_enabled", [a.user.id, newTotpSecret()]);   // never switches off a working second factor
+  if (!r.rowCount) throw new UserError("Two-factor authentication is already on. Turn it off with a current code first."); return "Scan the code below, then confirm with a code from your app.";
 });
-export const confirmTotpAction = pubAction(async (fd) => {
+export const confirmTotpAction = profileAction(async (fd) => {
   const a = await getAuth(); if (!a || "expired" in a) throw new UserError("Sign in again.");
   const u = (await plat("select totp_secret from users where id=$1", [a.user.id])).rows[0];
   if (!u?.totp_secret || !totpValid(u.totp_secret, str(fd, "code"))) throw new UserError("That code is incorrect. Check your authenticator’s clock and try again.");
   await plat("update users set totp_enabled=true where id=$1", [a.user.id]); await plat("update sessions set mfa_ok=true where id=$1", [a.session.id]);
   await auditPlat({ userId: a.user.id }, "account.2fa_enabled"); return "Two-factor authentication is on.";
 });
-export const disableTotpAction = pubAction(async (fd) => {
+export const disableTotpAction = profileAction(async (fd) => {
   const a = await getAuth(); if (!a || "expired" in a) throw new UserError("Sign in again.");
   const u = (await plat("select totp_secret from users where id=$1", [a.user.id])).rows[0];
   if (!u?.totp_secret || !totpValid(u.totp_secret, str(fd, "code"))) throw new UserError("Enter a current code to turn off two-factor authentication.");
