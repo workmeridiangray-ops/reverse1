@@ -127,6 +127,44 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"consultation_addenda": {
+                  Row: {
+                    "author_id": string,"body": string,"clinic_id": string,"consultation_id": string,"created_at": string,"id": string,"kind": string,"patient_id": string,"section": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id": string,"body": string,"clinic_id": string,"consultation_id": string,"created_at"?: string,"id"?: string,"kind": string,"patient_id": string,"section"?: string | null
+                  }
+                  Update: {
+                    "author_id"?: string,"body"?: string,"clinic_id"?: string,"consultation_id"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"patient_id"?: string,"section"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "consultation_addenda_author_id_clinic_id_fkey"
+      columns: ["author_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "consultation_addenda_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "consultation_addenda_consultation_id_clinic_id_fkey"
+      columns: ["consultation_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "consultations"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "consultation_addenda_patient_id_clinic_id_fkey"
+      columns: ["patient_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["id","clinic_id"]
+    }
+                  ]
                 },"consultations": {
                   Row: {
                     "appointment_id": string | null,"assessment": string,"clinic_id": string,"created_at": string,"critical_reason": string | null,"doctor_id": string,"id": string,"is_critical": boolean,"objective": string,"patient_id": string,"plan": string,"signed_at": string | null,"signed_by": string | null,"subjective": string,"updated_at": string
@@ -363,17 +401,29 @@ isOneToOne: false
                   ]
                 },"lab_reference_ranges": {
                   Row: {
-                    "age_max_years": number,"age_min_years": number,"clinic_id": string,"created_at": string,"critical_high": number | null,"critical_low": number | null,"high": number | null,"id": string,"low": number | null,"note": string | null,"reviewed_at": string | null,"reviewed_by_name": string | null,"sex": string,"test_type_id": string
+                    "age_max_years": number,"age_min_years": number,"clinic_id": string,"created_at": string,"critical_high": number | null,"critical_low": number | null,"high": number | null,"id": string,"low": number | null,"note": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"reviewed_by_name": string | null,"sex": string,"test_type_id": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "age_max_years"?: number,"age_min_years"?: number,"clinic_id": string,"created_at"?: string,"critical_high"?: number | null,"critical_low"?: number | null,"high"?: number | null,"id"?: string,"low"?: number | null,"note"?: string | null,"reviewed_at"?: string | null,"reviewed_by_name"?: string | null,"sex"?: string,"test_type_id": string
+                    "age_max_years"?: number,"age_min_years"?: number,"clinic_id": string,"created_at"?: string,"critical_high"?: number | null,"critical_low"?: number | null,"high"?: number | null,"id"?: string,"low"?: number | null,"note"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"reviewed_by_name"?: string | null,"sex"?: string,"test_type_id": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "age_max_years"?: number,"age_min_years"?: number,"clinic_id"?: string,"created_at"?: string,"critical_high"?: number | null,"critical_low"?: number | null,"high"?: number | null,"id"?: string,"low"?: number | null,"note"?: string | null,"reviewed_at"?: string | null,"reviewed_by_name"?: string | null,"sex"?: string,"test_type_id"?: string
+                    "age_max_years"?: number,"age_min_years"?: number,"clinic_id"?: string,"created_at"?: string,"critical_high"?: number | null,"critical_low"?: number | null,"high"?: number | null,"id"?: string,"low"?: number | null,"note"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"reviewed_by_name"?: string | null,"sex"?: string,"test_type_id"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "lab_ranges_reviewed_by_fk"
+      columns: ["reviewed_by","clinic_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "lab_ranges_updated_by_fk"
+      columns: ["updated_by","clinic_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id","clinic_id"]
+    },{
       foreignKeyName: "lab_reference_ranges_clinic_id_fkey"
       columns: ["clinic_id"]
 isOneToOne: false

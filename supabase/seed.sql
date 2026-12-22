@@ -339,3 +339,9 @@ insert into public.appointment_requests (id, clinic_id, patient_id, preferred, r
    'Tuesday or Wednesday mornings next week', 'Follow-up after my blood test results'),
   ('f1000000-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000000', 'b2000000-0000-4000-8000-000000000001',
    'Any afternoon', 'Repeat prescription review');
+
+-- Addendum on the signed note (a correction beside the untouched original).
+insert into public.consultation_addenda (id, clinic_id, consultation_id, patient_id, author_id, kind, section, body)
+values ('fa000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000000', 'a4000000-0000-4000-8000-000000000002',
+        'a2000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002', 'correction', 'objective',
+        'Pallor was in the conjunctivae only; palms were normal.');

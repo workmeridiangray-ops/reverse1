@@ -10,7 +10,9 @@ import { OrderLabsForm } from "@/components/clinical/OrderLabsForm";
 import { ButtonLink } from "@/components/ui/Button";
 import { Button } from "@/components/ui/Button";
 import { getActiveTests, getAllergies, getLabOrdersForPatient, getPrescriptionsForPatient } from "@/lib/data/clinical";
-import { cancelPrescription } from "../../clinical-actions";
+import { addAddendum, cancelPrescription } from "../../clinical-actions";
+import { ADDENDUM_SECTIONS, addendumTitle, type AddendumKind, type AddendumSection } from "@/lib/rules/addenda";
+import { SelectField, TextAreaField } from "@/components/ui/Field";
 import { ALLERGY_CHECK_VISUAL } from "@/lib/ui/status";
 import type { StoredAllergyStatus } from "@/lib/rules/allergy";
 import { requireRole } from "@/lib/auth/session";
@@ -47,6 +49,11 @@ export default async function NotePage({ params, searchParams }: { params: Promi
     getLabOrdersForPatient(supabase, note.patient!.id),
     getActiveTests(supabase),
   ]);
+  const { data: addenda } = note.signed_at
+    ? await supabase.from("consultation_addenda")
+        .select("id, kind, section, body, created_at, author:profiles!consultation_addenda_author_id_clinic_id_fkey(full_name)")
+        .eq("consultation_id", id).order("created_at", { ascending: true })
+    : { data: [] };
   const backPath = `/doctor/notes/${id}`;
   const tz = session.clinic.timezone;
   const signed = !!note.signed_at;
@@ -103,6 +110,37 @@ export default async function NotePage({ params, searchParams }: { params: Promi
       </div>
       <div className="mt-gutter grid gap-gutter lg:grid-cols-[1fr_20rem]">
         <div className="flex flex-col gap-gutter">
+        {signed ? (
+          <Card title="Addenda">
+            <p className="mb-4 text-ink-700">The signed note above never changes. Corrections and later information are added here, dated and permanent.</p>
+            {(addenda ?? []).length === 0 ? <p className="mb-4 text-ink-500">No addenda.</p> : (
+              <ol className="mb-6 flex flex-col gap-3">
+                {(addenda ?? []).map((a) => (
+                  <li key={a.id} className="rounded border border-line p-3">
+                    <p className="font-bold">{addendumTitle(a.kind as AddendumKind, a.section as AddendumSection | null)}</p>
+                    <p className="text-sm text-ink-700">{a.author?.full_name} · <DateTimeText at={a.created_at} timeZone={tz} /></p>
+                    <p className="mt-2 whitespace-pre-wrap">{a.body}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {mine ? (
+              <form action={addAddendum} className="flex flex-col gap-4 border-t border-line pt-4">
+                <input type="hidden" name="consultation_id" value={id} /><input type="hidden" name="back" value={backPath} />
+                <SelectField label="Type" name="kind" defaultValue="additional">
+                  <option value="additional">Additional information</option>
+                  <option value="correction">Correction</option>
+                </SelectField>
+                <SelectField label="Part of the note" name="section" optional hint="Required for a correction.">
+                  <option value="">Not specific</option>
+                  {ADDENDUM_SECTIONS.map((s2) => <option key={s2} value={s2}>{s2[0]!.toUpperCase() + s2.slice(1)}</option>)}
+                </SelectField>
+                <TextAreaField label="What changed" name="body" rows={3} maxLength={4000} />
+                <div><Button type="submit" variant="secondary">Add addendum</Button></div>
+              </form>
+            ) : <p className="text-ink-500">Only the author can add to this note.</p>}
+          </Card>
+        ) : null}
           <Card title="Prescriptions" actions={mine ? <ButtonLink href={`/doctor/notes/${id}/prescribe`} variant="primary" icon="plus" size="sm">Prescribe</ButtonLink> : null}>
             {prescriptions.length === 0 ? <p className="text-ink-500">No prescriptions for this patient.</p> : (
               <ul className="flex flex-col gap-3">

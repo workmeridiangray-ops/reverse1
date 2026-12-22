@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/session";
 import { getAllergies } from "@/lib/data/clinical";
 import { friendlyDbError } from "@/lib/data/errors";
 import { type AllergyCheckStatus, type AllergyFinding, checkAllergies, validateOverrideReason } from "@/lib/rules/allergy";
+import { validateAddendum } from "@/lib/rules/addenda";
 import { classForAllergen } from "@/lib/rules/drug-catalog";
 import { parseDuration, validatePrescription, type PrescriptionErrors } from "@/lib/rules/prescribing";
 import { createClient } from "@/lib/supabase/server";
@@ -182,4 +183,33 @@ export async function releaseResult(form: FormData): Promise<void> {
   if (error) back(path, { error: friendlyDbError(error.message) });
   if (!data?.length) back(path, { error: "Only the ordering doctor can release this result." });
   back(path, { ok: "Result released to the patient." });
+}
+
+/* ------------------------------ addenda ------------------------------ */
+
+export async function addAddendum(form: FormData): Promise<void> {
+  const session = await requireRole("doctor");
+  const consultationId = String(form.get("consultation_id") ?? "");
+  const path = safeBack(form.get("back"), "/doctor");
+  const kind = String(form.get("kind") ?? "");
+  const rawSection = String(form.get("section") ?? "");
+  const section = rawSection || null;
+  const body = String(form.get("body") ?? "");
+  const errors = validateAddendum({ kind, section, body });
+  const first = errors.kind ?? errors.section ?? errors.body;
+  if (first) back(path, { error: first });
+  const supabase = await createClient();
+  const { data: note } = await supabase.from("consultations").select("patient_id").eq("id", consultationId).maybeSingle();
+  if (!note) back(path, { error: "That note could not be found." });
+  const { error } = await supabase.from("consultation_addenda").insert({
+    clinic_id: session.clinic.id,
+    consultation_id: consultationId,
+    patient_id: note!.patient_id,
+    author_id: session.userId,
+    kind: kind as "correction" | "additional",
+    section: section as "subjective" | "objective" | "assessment" | "plan" | null,
+    body: body.trim(),
+  });
+  if (error) back(path, { error: friendlyDbError(error.message) });
+  back(path, { ok: "Addendum added. The original note is unchanged." });
 }
