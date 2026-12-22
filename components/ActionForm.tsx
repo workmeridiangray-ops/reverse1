@@ -17,7 +17,8 @@ export function ActionForm({ action, children, submit, danger, confirm: confirmT
   return (
     // Submit through a transition instead of the form `action` prop: React would otherwise reset every field after a failed
     // submission and wipe the user's input. Fields are only reset after success (resetOnOk).
-    <form ref={ref} onChange={() => setDirty(true)} className={className}
+    // method=post: if someone submits before the page is interactive, field values (passwords included) must not end up in the URL.
+    <form ref={ref} method="post" onChange={() => setDirty(true)} className={className}
       onSubmit={(e) => { e.preventDefault(); if (pending) return; if (confirmText && !window.confirm(confirmText)) return; const fd = new FormData(e.currentTarget); startTransition(() => run(fd)); }}>
       {children}
       <div className="mt-3 flex flex-wrap items-center gap-3">

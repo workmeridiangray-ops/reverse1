@@ -27,7 +27,7 @@ export const savePlant = action("master.write", async ({ fd, ctx, c }) => {
   await audit(c, actor(ctx), "plant.create", "plant", r.rows[0].id); return "Plant added.";
 });
 export const saveLocation = action("master.write", async ({ fd, ctx, c }) => {
-  await c.query("insert into locations(company_id,plant_id,code,name,kind) values ($1,$2,$3,$4,$5)", [ctx.companyId, need(fd, "plant", "Plant"), need(fd, "code", "Code").toUpperCase(), need(fd, "name", "Name"), str(fd, "kind") || "stock"]); return "Location added.";
+  await c.query("insert into locations(company_id,plant_id,code,name,kind,parent_id,is_receiving) values ($1,$2,$3,$4,$5,$6,$7)", [ctx.companyId, need(fd, "plant", "Plant"), need(fd, "code", "Code").toUpperCase(), need(fd, "name", "Name"), str(fd, "kind") || "stock", str(fd, "parent") || null, fd.get("receiving") === "on" && (str(fd, "kind") || "stock") === "stock"]); return "Location added.";
 });
 export const saveWorkCentre = action("master.write", async ({ fd, ctx, c }) => {
   await c.query("insert into work_centres(company_id,plant_id,code,name,hours_per_day,cost_rate_per_hour_paise,overhead_pct) values ($1,$2,$3,$4,$5,$6,$7)",

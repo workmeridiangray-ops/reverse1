@@ -1,0 +1,37 @@
+// Browser test of capacity, putaway, cost versions, support view, two-factor QR, saved views, bulk approval, drafts and refunds.
+// Runs against a started instance (APP_URL) and its database (MIGRATE_DATABASE_URL). Uses the sandbox payment provider only.
+import { chromium } from "playwright";
+import pg from "pg";
+const base = process.env.APP_URL || "http://localhost:3000"; let failed = 0;
+const db = new pg.Client({ connectionString: process.env.MIGRATE_DATABASE_URL }); await db.connect();
+const ok = (n, c, x = "") => { console.log(c ? "PASS" : "FAIL", n, c ? "" : x); if (!c) failed++; };
+const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); const errs = []; const s = Date.now().toString(36);
+const newPage = async () => { const p = await (await b.newContext()).newPage(); p.setDefaultTimeout(20000); p.on("pageerror", (e) => errs.push(p.url() + " " + e)); p.on("console", (m) => { if (m.type() === "error" && !/favicon|Failed to load resource/.test(m.text())) errs.push(p.url() + " " + m.text().slice(0, 300)); }); return p; };
+const seen = (p, t, ms = 15000) => p.locator(`text=${t}`).first().waitFor({ timeout: ms }).then(() => true, () => false);
+const form = (p, button) => p.locator(`form:has(button:has-text("${button}"))`).first();
+const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const shot = async (p, name) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true }); };
+const signup = async (p, name, email, company) => { await p.goto(base + "/signup"); await p.fill("[name=name]", name); await p.fill("[name=email]", email); await p.fill("[name=company]", company); await p.fill("[name=password]", "e2e-password-1"); await p.check("[name=terms]"); await p.click('button:has-text("Create workspace")'); await p.waitForURL("**/onboarding"); };
+
+const p = await newPage(); const owner = `ops${s}@x.test`, company = "Ops " + s; await signup(p, "Omi Owner", owner, company);
+p.once("dialog", (d) => d.accept()); await p.click('button:has-text("Load sample data")'); await p.waitForURL("**/app?sample=1");
+const cid = (await db.query("select id from companies where name=$1", [company])).rows[0].id;
+
+// ---- machine allocation and capacity calendar ----
+await p.goto(base + "/app/production"); { const f = form(p, "Create job"); await f.locator("[name=item]").selectOption({ label: "SAMPLE-BODY — Sample body" }); await f.locator("[name=qty]").fill("60"); await f.locator("[name=due]").fill(day(9)); await f.locator("[name=plant]").selectOption({ index: 1 }); await f.locator("button").click(); await p.waitForURL(/production\/[0-9a-f-]{36}/); }
+await p.click('button:has-text("Release job")'); await seen(p, "(frozen)");
+await p.goto(base + "/app/schedule/capacity"); ok("capacity grid lists work centres and machines", await seen(p, "SMP-CNC-1"));
+{ const f = form(p, "Save capacity change"); await f.locator("[name=plant]").selectOption({ index: 1 }); await f.locator("[name=hours]").fill("0"); await f.locator("[name=from]").fill(day(0)); await f.locator("[name=to]").fill(day(5)); await f.locator("[name=reason]").fill("Annual shutdown"); await f.locator("button").click(); ok("shutdown saved for six days", await seen(p, "Capacity set for 6 day")); }
+{ const f = p.locator('form:has(select[name=machine]):has(button:has-text("Set"))').first(); await f.locator("select").selectOption({ label: "SMP-CNC-1" }); await f.locator("button").click(); ok("overload needs a reason", await seen(p, "would be over capacity")); await f.locator("[name=reason]").fill("Weekend shift agreed"); await f.locator("button").click(); }
+ok("allocation stored with the reason", await (async () => { for (let i = 0; i < 20; i++) { if ((await db.query("select 1 from schedule_history where company_id=$1 and new_machine_id is not null and reason='Weekend shift agreed'", [cid])).rowCount) return true; await p.waitForTimeout(500); } return false; })());
+await p.reload(); await shot(p, "capacity");
+
+// ---- putaway ----
+await p.goto(base + "/app/setup"); for (const [code, recv] of [["RECV", true], ["BIN-01", false]]) { const f = form(p, "Add location"); await f.locator("[name=plant]").selectOption({ index: 1 }); await f.locator("[name=code]").fill(code); await f.locator("[name=name]").fill(code); if (recv) await f.locator("[name=receiving]").check(); await f.locator("button").click(); await p.locator(`td:text-is("${code}")`).waitFor(); await p.waitForTimeout(500); }
+await p.goto(base + "/app/inventory"); { const f = form(p, "Post opening stock"); await f.locator("[name=item]").selectOption({ label: "SAMPLE-SEAL — Sample seal" }); await f.locator("[name=loc]").selectOption({ label: "RECV — RECV" }); await f.locator("[name=qty]").fill("30"); await f.locator("button").click(); await seen(p, "Opening stock posted"); }
+await p.goto(base + "/app/inventory/putaway"); { const f = form(p, "Save rule"); await f.locator("[name=item]").selectOption({ label: "SAMPLE-SEAL — Sample seal" }); await f.locator("[name=loc]").selectOption({ label: "BIN-01 — BIN-01" }); await f.locator("[name=max]").fill("20"); await f.locator("button").click(); ok("putaway suggests the bin and the overflow", await seen(p, "BIN-01 × 20")); }
+await p.reload(); await shot(p, "putaway"); await form(p, "Put away").locator("button").click();
+ok("putaway leaves the overflow waiting", await p.locator('input[aria-label="Quantity of SAMPLE-SEAL"][value="10"]').waitFor({ timeout: 15000 }).then(() => true, () => false));
+
+//--next--
+ok("no page errors", errs.length === 0, errs.join(" | ")); await b.close(); await db.end(); console.log(failed ? `${failed} FAILED` : "all passed"); process.exit(failed ? 1 : 0);

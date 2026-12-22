@@ -2,6 +2,7 @@
 import { action, str, num } from "@/lib/server/action";
 import { UserError } from "@/lib/server/db";
 import * as x from "@/lib/server/svc/extras";
+import * as put from "@/lib/server/svc/putaway";
 import * as cap from "@/lib/server/svc/capacity";
 import { parseRupees } from "@/lib/domain/money";
 const need = (fd: FormData, k: string, l: string) => { const v = str(fd, k); if (!v) throw new UserError(`${l} is required.`); return v; };
@@ -42,3 +43,11 @@ export const machineServiceAction = action("prod.write", async ({ fd, ctx, c }) 
   const on = str(fd, "active") === "1"; const r = await cap.setMachineActive(c, ctx, need(fd, "id", "Machine"), on, str(fd, "reason"));
   return on ? `${r.code} is back in service.` : `${r.code} is out of service.${r.freed ? ` ${r.freed} operation(s) need another machine.` : ""}`;
 });
+// ---------- putaway ----------
+export const putawayAction = action("inv.post", async ({ fd, ctx, c }) => {
+  const r = await put.putaway(c, ctx, { itemId: need(fd, "item", "Item"), batchId: str(fd, "batch") || null, from: need(fd, "from", "From"), to: need(fd, "to", "Bin"), qty: pos(fd, "qty", "Quantity"), reason: str(fd, "reason"), key: str(fd, "key") || undefined });
+  return r.duplicate ? "Already put away. The duplicate was ignored." : `Put away in ${r.to}.`;
+});
+export const savePutawayRuleAction = action("master.write", async ({ fd, ctx, c }) => { await put.saveRule(c, ctx, { itemId: need(fd, "item", "Item"), locationId: need(fd, "loc", "Bin"), priority: str(fd, "priority") ? num(fd, "priority") : 10, maxQty: str(fd, "max") ? num(fd, "max") : null }); return "Putaway rule saved."; });
+export const removePutawayRuleAction = action("master.write", async ({ fd, ctx, c }) => { await put.removeRule(c, ctx, need(fd, "id", "Rule")); return "Rule removed."; });
+export const updateLocationAction = action("master.write", async ({ fd, ctx, c }) => { await put.updateLocation(c, ctx, { id: need(fd, "id", "Location"), parentId: str(fd, "parent") || null, isReceiving: fd.get("receiving") === "on", active: fd.get("active") === "on" }); return "Location saved."; });

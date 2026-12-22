@@ -67,12 +67,12 @@ export async function adjust(c: Db, x: Ctx, itemId: string, batchId: string | nu
   return { diff };
 }
 export async function defaultLocation(c: Db, plantId?: string): Promise<string> {
-  const r = await c.query(`select id from locations where kind='stock' ${plantId ? "and plant_id=$1" : ""} order by code limit 1`, plantId ? [plantId] : []);
+  const r = await c.query(`select id from locations where kind='stock' and active ${plantId ? "and plant_id=$1" : ""} order by code limit 1`, plantId ? [plantId] : []);
   if (!r.rows[0]) throw new UserError("No stock location exists. Add a warehouse location in Setup first.");
   return r.rows[0].id;
 }
 export async function locationOfKind(c: Db, kind: string, plantId?: string): Promise<string> {
-  const r = await c.query(`select id from locations where kind=$1 ${plantId ? "and plant_id=$2" : ""} order by code limit 1`, plantId ? [kind, plantId] : [kind]);
+  const r = await c.query(`select id from locations where kind=$1 and active ${plantId ? "and plant_id=$2" : ""} order by code limit 1`, plantId ? [kind, plantId] : [kind]);
   if (r.rows[0]) return r.rows[0].id; return defaultLocation(c, plantId);
 }
 /** Genealogy: forward (where did this batch go) and backward (what went into it). */

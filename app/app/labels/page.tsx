@@ -10,10 +10,10 @@ function Label({ code, line1, line2 }: { code: string; line1: string; line2?: st
 }
 export default async function P({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const a = await requireCompany("inv.read"); const sp = await searchParams;
-  const d = await rd(a, async (c) => ({ items: (await c.query("select code, name from items where active order by code limit 60")).rows, batches: (await c.query("select b.code, i.code ic from batches b join items i on i.id=b.item_id order by b.created_at desc limit 60")).rows }));
-  const show = sp.type === "batches" ? "batches" : "items";
-  return <Page title="Barcode labels" sub="Code 39 labels for items and batches. Scan with a keyboard-wedge scanner or a phone camera app into the search box (top bar): an exact code opens the record. Print this page (Ctrl/Cmd+P).">
-    <form className="mb-4 flex gap-2 print:hidden"><Field label="Labels for" name="type" defaultValue={show} options={[{ value: "items", label: "Items" }, { value: "batches", label: "Batches" }]} required /><button className="btn-secondary mt-6">Show</button></form>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3">{show === "items" ? d.items.map((i: any) => <Label key={i.code} code={i.code} line1={i.name} />) : d.batches.map((b: any) => <Label key={b.code + b.ic} code={b.code} line1={`Batch of ${b.ic}`} />)}</div>
+  const d = await rd(a, async (c) => ({ items: (await c.query("select code, name from items where active order by code limit 60")).rows, batches: (await c.query("select b.code, i.code ic from batches b join items i on i.id=b.item_id order by b.created_at desc limit 60")).rows, locs: (await c.query("select l.code, l.name, p.code plant from locations l join plants p on p.id=l.plant_id where l.active order by l.code limit 200")).rows }));
+  const show = sp.type === "batches" || sp.type === "locations" ? sp.type : "items";
+  return <Page title="Barcode labels" sub="Code 39 labels for items, batches and bins. Scan with a keyboard-wedge scanner or a phone camera app into the search box (top bar): an exact code opens the record. Print this page (Ctrl/Cmd+P).">
+    <form className="mb-4 flex gap-2 print:hidden"><Field label="Labels for" name="type" defaultValue={show} options={[{ value: "items", label: "Items" }, { value: "batches", label: "Batches" }, { value: "locations", label: "Locations & bins" }]} required /><button className="btn-secondary mt-6">Show</button></form>
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3">{show === "items" ? d.items.map((i: any) => <Label key={i.code} code={i.code} line1={i.name} />) : show === "locations" ? d.locs.map((l: any) => <Label key={l.code} code={l.code} line1={l.name} line2={l.plant} />) : d.batches.map((b: any) => <Label key={b.code + b.ic} code={b.code} line1={`Batch of ${b.ic}`} />)}</div>
     <Card className="mt-4 print:hidden"><p className="text-sm text-muted">One agreed format: Code 39, uppercase letters, digits and - . space. Codes containing other characters are flagged instead of printed wrongly.</p></Card></Page>;
 }

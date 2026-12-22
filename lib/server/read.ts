@@ -9,4 +9,4 @@ export const opts = (rows: any[], label: (r: any) => string = (r) => `${r.code} 
 export const PER = 25;
 export const pg = (sp: Record<string, string | undefined>) => Math.max(1, Number(sp.page) || 1);
 export async function itemOpts(c: Db, where = "active") { return opts((await c.query(`select id, code, name from items where ${where} order by code`)).rows); }
-export async function locOpts(c: Db, kind?: string) { return opts((await c.query(`select id, code, name from locations ${kind ? "where kind=$1" : ""} order by code`, kind ? [kind] : [])).rows); }
+export async function locOpts(c: Db, kind?: string) { return opts((await c.query(`select id, code, name from locations where active ${kind ? "and kind=$1" : ""} order by is_receiving desc, code`, kind ? [kind] : [])).rows); }
