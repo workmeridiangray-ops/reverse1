@@ -345,3 +345,20 @@ insert into public.consultation_addenda (id, clinic_id, consultation_id, patient
 values ('fa000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000000', 'a4000000-0000-4000-8000-000000000002',
         'a2000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002', 'correction', 'objective',
         'Pallor was in the conjunctivae only; palms were normal.');
+
+-- Messaging: an administrative thread (Amal, recent), a medical thread (Amal, waiting 60 h = overdue),
+-- and one in clinic B for isolation. Inserted as the owner so times can be set.
+insert into public.message_threads (id, clinic_id, patient_id, category, subject, waiting_since, created_at, last_message_at)
+values ('fb000000-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000000', 'a2000000-0000-4000-8000-000000000001', 'admin',
+        'Can I move my appointment?', now() - interval '3 hours', now() - interval '3 hours', now() - interval '3 hours'),
+       ('fb000000-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000000', 'a2000000-0000-4000-8000-000000000001', 'medical',
+        'Iron tablets and tea', now() - interval '60 hours', now() - interval '60 hours', now() - interval '60 hours'),
+       ('fb000000-0000-4000-8000-000000000003', 'bbbbbbbb-0000-4000-8000-000000000000', 'b2000000-0000-4000-8000-000000000001', 'admin',
+        'Clinic B private question', now() - interval '1 hour', now() - interval '1 hour', now() - interval '1 hour');
+insert into public.messages (clinic_id, thread_id, sender_id, sender_role, body, created_at)
+values ('aaaaaaaa-0000-4000-8000-000000000000', 'fb000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000007', 'patient',
+        'Could I move Thursday''s appointment to the afternoon?', now() - interval '3 hours'),
+       ('aaaaaaaa-0000-4000-8000-000000000000', 'fb000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000007', 'patient',
+        'Is it okay to take my iron tablets with tea?', now() - interval '60 hours'),
+       ('bbbbbbbb-0000-4000-8000-000000000000', 'fb000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000007', 'patient',
+        'Clinic B secret message text.', now() - interval '1 hour');

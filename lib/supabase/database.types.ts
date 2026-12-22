@@ -551,6 +551,70 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"message_threads": {
+                  Row: {
+                    "awaiting": string,"category": string,"clinic_id": string,"closed_at": string | null,"closed_by": string | null,"created_at": string,"id": string,"last_message_at": string,"patient_id": string,"status": string,"subject": string,"urgent": boolean,"waiting_since": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "awaiting"?: string,"category": string,"clinic_id": string,"closed_at"?: string | null,"closed_by"?: string | null,"created_at"?: string,"id"?: string,"last_message_at"?: string,"patient_id": string,"status"?: string,"subject": string,"urgent"?: boolean,"waiting_since"?: string | null
+                  }
+                  Update: {
+                    "awaiting"?: string,"category"?: string,"clinic_id"?: string,"closed_at"?: string | null,"closed_by"?: string | null,"created_at"?: string,"id"?: string,"last_message_at"?: string,"patient_id"?: string,"status"?: string,"subject"?: string,"urgent"?: boolean,"waiting_since"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "message_threads_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_threads_closed_by_clinic_id_fkey"
+      columns: ["closed_by","clinic_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "message_threads_patient_id_clinic_id_fkey"
+      columns: ["patient_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["id","clinic_id"]
+    }
+                  ]
+                },"messages": {
+                  Row: {
+                    "body": string,"clinic_id": string,"created_at": string,"id": string,"sender_id": string,"sender_role": Database["public"]['Enums']["app_role"],"thread_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"clinic_id": string,"created_at"?: string,"id"?: string,"sender_id": string,"sender_role": Database["public"]['Enums']["app_role"],"thread_id": string
+                  }
+                  Update: {
+                    "body"?: string,"clinic_id"?: string,"created_at"?: string,"id"?: string,"sender_id"?: string,"sender_role"?: Database["public"]['Enums']["app_role"],"thread_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "messages_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_sender_id_clinic_id_fkey"
+      columns: ["sender_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "messages_thread_id_clinic_id_fkey"
+      columns: ["thread_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "message_threads"
+      referencedColumns: ["id","clinic_id"]
+    }
+                  ]
                 },"patient_allergies": {
                   Row: {
                     "allergen": string | null,"allergen_class": string | null,"clinic_id": string,"created_at": string,"id": string,"kind": string,"patient_id": string,"reaction": string | null,"recorded_at": string,"recorded_by": string | null,"removed_at": string | null,"removed_by": string | null,"removed_reason": string | null,"severity": Database["public"]['Enums']["allergy_severity"] | null
@@ -921,6 +985,12 @@ isOneToOne: false
 { Args: { "p_hash": string }; Returns: {
               "clinic_name": string,"email": string,"full_name": string,"id": string,"role": Database["public"]['Enums']["app_role"],"state": string
             }[]
+                           },
+"set_message_thread_status":
+{ Args: { "p_status": string,"p_thread": string }; Returns: undefined
+                           },
+"start_message_thread":
+{ Args: { "p_body": string,"p_category": string,"p_subject": string }; Returns: string
                            },
 "update_my_details":
 { Args: { "p_address": string,"p_communication": boolean,"p_email": string,"p_phone": string }; Returns: undefined
