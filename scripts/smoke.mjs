@@ -16,18 +16,25 @@ const A = "a2000000-0000-4000-8000-000000000001";
 
 const PLAN = [
   ["desk@cedarlane.test", ["/reception", "/patients", `/patients/${A}`, `/patients/${A}/edit`, "/patients/new", "/appointments", "/appointments/new",
-    "/appointments/a3000000-0000-4000-8000-000000000008", "/appointments/requests", "/billing", "/billing/new", "/billing/a6000000-0000-4000-8000-000000000001"]],
+    "/appointments/a3000000-0000-4000-8000-000000000008", "/appointments/requests", "/billing", "/billing/new", "/billing/a6000000-0000-4000-8000-000000000001", "/billing/refunds", "/messages", "/messages/fb000000-0000-4000-8000-000000000001"]],
   ["dr.okafor@cedarlane.test", ["/doctor", "/doctor/notes/a4000000-0000-4000-8000-000000000001", "/doctor/notes/a4000000-0000-4000-8000-000000000002",
-    "/doctor/notes/a4000000-0000-4000-8000-000000000003", "/doctor/notes/a4000000-0000-4000-8000-000000000002/prescribe", "/doctor/ranges", "/appointments"]],
-  ["admin@cedarlane.test", ["/admin", "/admin/audit", "/admin/lab", "/admin/analytics", "/admin/analytics?days=7"]],
+    "/doctor/notes/a4000000-0000-4000-8000-000000000003", "/doctor/notes/a4000000-0000-4000-8000-000000000002/prescribe", "/doctor/ranges", "/appointments", "/messages", "/messages/fb000000-0000-4000-8000-000000000002"]],
+  ["admin@cedarlane.test", ["/admin", "/admin/audit", "/admin/lab", "/admin/analytics", "/admin/analytics?days=7", "/admin/invitations", "/billing/refunds", "/messages"]],
   ["lab@cedarlane.test", ["/lab", "/lab/orders/a9000000-0000-4000-8000-000000000002", "/lab/orders/a9000000-0000-4000-8000-000000000003"]],
   ["pharmacy@cedarlane.test", ["/pharmacy", "/pharmacy/stock", "/pharmacy/stock/d2000000-0000-4000-8000-000000000001",
     "/pharmacy/dispense/a5000000-0000-4000-8000-000000000001", "/pharmacy/dispense/a5000000-0000-4000-8000-000000000003"]],
-  ["amal.haddad@patient.test", ["/me", "/me/request", "/me/details"]],
+  ["amal.haddad@patient.test", ["/me", "/me/request", "/me/details", "/me/messages", "/me/messages/new", "/me/messages/fb000000-0000-4000-8000-000000000001"]],
 ];
 // Role routing: these must bounce to the role's home.
 const FORBIDDEN = [
   ["amal.haddad@patient.test", "/reception", "/me"],
+  ["amal.haddad@patient.test", "/messages", "/me"],
+  ["amal.haddad@patient.test", "/admin/invitations", "/me"],
+  ["desk@cedarlane.test", "/admin/invitations", "/reception"],
+  ["lab@cedarlane.test", "/messages", "/lab"],
+  ["pharmacy@cedarlane.test", "/messages", "/pharmacy"],
+  ["dr.okafor@cedarlane.test", "/billing/refunds", "/doctor"],
+  ["desk@cedarlane.test", "/me/messages", "/reception"],
   ["dr.okafor@cedarlane.test", "/billing", "/doctor"],
   ["lab@cedarlane.test", "/patients", "/lab"],
   ["desk@cedarlane.test", "/admin", "/reception"],
@@ -100,6 +107,12 @@ for (const [email, path, home] of FORBIDDEN) {
   console.log(`${ok ? "PASS" : "FAIL"}  signed out                   /patients redirected to login`);
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   if (axe.violations.length) { failures++; console.log("FAIL  login page axe", axe.violations.map((v) => v.id)); }
+  // The public invitation page (an unknown link) must render and be accessible without signing in.
+  await page.goto(`${BASE}/invite/${"x".repeat(43)}`, { waitUntil: "networkidle" });
+  const inviteOk = new URL(page.url()).pathname.startsWith("/invite/") && (await page.locator("main").innerText()).includes("isn't valid");
+  const inviteAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  if (!inviteOk || inviteAxe.violations.length) { failures++; console.log("FAIL  /invite (unknown link)", inviteAxe.violations.map((v) => v.id)); }
+  else console.log("PASS  signed out                   /invite/<unknown> shows a clear message");
   await ctx.close();
 }
 await browser.close();

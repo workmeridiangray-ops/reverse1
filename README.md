@@ -4,10 +4,11 @@ Clinic management for small and mid-size clinics. Six roles (admin, doctor,
 receptionist, lab, pharmacist, patient), every table behind row-level security,
 and the business rules in small pure modules with their own tests.
 
-**Status: all three phases built.**
+**Status: all three phases built, plus invitations, refunds, note addenda and patient messaging.**
 - Phase 1: schema, auth and role routing, front desk, doctor's day, patient and appointment CRUD, basic billing.
 - Phase 2: allergies, prescribing with class-based allergy checking, lab orders, result entry and flagging, critical-result handling, release of results to patients.
 - Phase 3: pharmacy stock and first-expiry-first-out batch dispensing with recall tracing, the patient portal (results, medicines, bills, appointment requests, own details), and analytics.
+- Afterwards: staff and patient **invitations** (single-use expiring link), **refunds** (reversing entries approved by a second person), **addenda** (corrections to signed notes without editing them) and **patient messaging** (two lanes, urgent wording flagged by the database).
 
 > Clinical rules are placeholders until a clinician reviews them. Look for
 > `CLINICAL PLACEHOLDER` and `CLINICAL_REVIEW_REQUIRED` in the code.
@@ -19,7 +20,7 @@ Needs Node 22 and Docker.
 ```bash
 npm install
 npm run db:start                 # local Supabase: Postgres, Auth, REST, Realtime
-cp .env.example .env.local       # paste ANON_KEY from `npx supabase status`
+cp .env.example .env.local       # paste ANON_KEY and SERVICE_ROLE_KEY from `npx supabase status -o env`
 npm run dev                      # http://127.0.0.1:3000
 ```
 
@@ -58,6 +59,12 @@ npm run typecheck
 | `tests/db/analytics` | the lab-duration function is admin-only and returns bare numbers; `quantile()` equals Postgres `percentile_cont` |
 | `tests/db/range-review` | admins edit lab ranges but cannot sign them off; doctors sign off but cannot edit; any change to the numbers clears the sign-off; stamps can't be forged; old results keep the status they were flagged with |
 | `tests/db/lab-parity` | flag maths, age maths (birthdays, leap days, time zones), range choice, and the stored flag through the real triggers |
+| `tests/db/invitations` | admin-only; only a hash of the link secret is stored; single use, expires in 7 days, can be withdrawn; accepting is callable by the service role alone and creates the right profile; patients can't be invited twice; clinic isolation |
+| `lib/supabase/service-role.test.ts` | the service-role key is mentioned in exactly one module, which is server-only, and only the invitation page and action import it |
+| `tests/db/refunds` | requested by reception or admin, decided by a DIFFERENT administrator; pending requests reserve money so a payment can't be refunded twice; only approved refunds change the invoice; decided requests are final; payments themselves are never edited |
+| `tests/db/addenda` | only the writing doctor, only on signed notes; the note itself stays locked; addenda are immutable, doctors-only, and audited without their text |
+| `tests/db/messaging` | the two lanes (administrators never read medical messages); sender and role can't be forged; urgent flag is set by the database and sticks; closed threads take no messages; rate limits; messages immutable; audit has no text |
+| `tests/db/messaging-parity` | the urgent-phrase check in TypeScript and SQL agree over a grid of urgent and calm phrases |
 
 ## Layout
 
@@ -67,12 +74,14 @@ app/(app)/reception         front desk: who is here, who is next, payment, rooms
 app/(app)/doctor            doctor's day + consultation notes
 app/(app)/patients          list/search, register, record, edit (consent)
 app/(app)/appointments      day schedule, book, reschedule, status, cancel
-app/(app)/billing           invoices, items, insurance, partial payments
-app/(app)/admin             staff, rooms, audit log
+app/(app)/billing           invoices, items, insurance, partial payments; /refunds is the approval queue
+app/(app)/admin             staff, rooms, audit log, /invitations
+app/(app)/messages          staff inbox (reception/admin: administrative lane; doctors: medical lane)
+app/(auth)/invite/[token]   public page where an invited person sets a password
 app/(app)/doctor/notes/[id] note + allergies + prescriptions + lab orders; /prescribe has the live allergy check
 app/(app)/lab               queue and result entry
 app/(app)/pharmacy          dispensing queue; /dispense/[id] live FEFO plan; /stock batches; /stock/[batch] recall trace
-app/(app)/me                the patient portal: appointments, released results, medicines, allergies, bills; /request, /details
+app/(app)/me                the patient portal: appointments, released results, medicines, allergies, bills; /request, /details, /messages
 app/(app)/appointments/requests  reception's queue of patient appointment requests
 app/(app)/admin/analytics   medians, 90th percentiles, no-shows, collections, lab turnaround
 app/(app)/admin/lab         tests and reference ranges (read-only; review status shown)
@@ -104,7 +113,7 @@ scripts/smoke.mjs           browser + accessibility smoke test
 - **Audit**: row changes are logged by triggers; opening a record is logged
   before it renders (`lib/data/audit.ts`). If logging fails, the page doesn't
   show the record.
-- **No service-role key in the app.** The server always acts as the user.
+- **One service-role module.** The server acts as the signed-in user everywhere, with one exception: `lib/supabase/admin.ts` uses the service-role key to accept an invitation (create the login, then call two functions only the service role may call). A test fails if the key appears anywhere else.
 
 ### Phase 2 rules
 
@@ -167,3 +176,18 @@ scripts/smoke.mjs           browser + accessibility smoke test
 unreviewed range say so), and the doctor's-list ordering. Not included on
 purpose: dose-range checking, interaction checking and renal/age dose
 adjustment, which need a clinician-reviewed formulary.
+
+## Later additions: how they behave
+
+- **Invitations.** An administrator creates one for an email and role (patients are tied to an existing record).
+  The link is shown once, works once, expires in 7 days; only its SHA-256 hash is stored. The invitee picks a password
+  (12+ characters). In production the person receiving it needs the link delivered by you (there is no email sending yet).
+- **Refunds.** A refund is a new row that references a payment; the payment is never edited. Reception or an administrator
+  asks; a *different* administrator approves or declines. Pending requests reserve the amount. A clinic with a single
+  administrator can still refund, as long as reception raises the request; the administrator cannot approve their own.
+- **Addenda.** A signed note never changes. The writing doctor adds a dated, permanent correction or addition beside it.
+- **Messaging.** Patients write to *administrative* (reception and administrators) or *medical* (doctors only). Messages are
+  not for emergencies and every screen says so. Wording that looks like an emergency shows a warning and is never blocked;
+  the database flags the thread so staff see it first. Limits: 5 new conversations per day, 20 messages per hour per conversation.
+  `CLINICAL PLACEHOLDER`: the urgent phrases (`lib/rules/messaging.ts`, mirrored in the migration) and the 48-hour reply target
+  need clinician and clinic review. Keyword matching is a safety net, not triage.

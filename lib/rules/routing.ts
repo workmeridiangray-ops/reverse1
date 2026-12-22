@@ -45,6 +45,7 @@ export const ROUTE_ACCESS: ReadonlyArray<readonly [string, readonly Role[]]> = [
   ["/appointments/new", ["admin", "receptionist"]],
   ["/appointments/requests", ["admin", "receptionist"]],
   ["/billing", ["admin", "receptionist"]],
+  ["/messages", ["admin", "receptionist", "doctor"]],
 ];
 
 export const PUBLIC_PATHS: readonly string[] = ["/login", "/auth", "/invite"];
@@ -94,6 +95,7 @@ export function navFor(role: Role): NavItem[] {
       { href: "/appointments", label: "Appointments" },
       { href: "/appointments/requests", label: "Requests" },
       { href: "/billing", label: "Billing" },
+      { href: "/messages", label: "Messages" },
       { href: "/admin/analytics", label: "Analytics" },
       { href: "/admin/invitations", label: "Invitations" },
       { href: "/admin/lab", label: "Lab ranges" },
@@ -105,12 +107,14 @@ export function navFor(role: Role): NavItem[] {
       { href: "/appointments", label: "Appointments" },
       { href: "/appointments/requests", label: "Requests" },
       { href: "/billing", label: "Billing" },
+      { href: "/messages", label: "Messages" },
     ],
     doctor: [
       { href: "/doctor", label: "My day" },
       { href: "/doctor/ranges", label: "Lab ranges" },
       { href: "/patients", label: "Patients" },
       { href: "/appointments", label: "Schedule" },
+      { href: "/messages", label: "Messages" },
     ],
     lab: [{ href: "/lab", label: "Lab" }],
     pharmacist: [
@@ -120,6 +124,7 @@ export function navFor(role: Role): NavItem[] {
     patient: [
       { href: "/me", label: "My care" },
       { href: "/me/request", label: "Appointments" },
+      { href: "/me/messages", label: "Messages" },
       { href: "/me/details", label: "My details" },
     ],
   };

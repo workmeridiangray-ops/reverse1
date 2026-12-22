@@ -32,6 +32,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
   const session = await requireRole("receptionist", "admin");
   const { error } = await searchParams;
   const supabase = await createClient();
+  const { count: msgWaiting } = await supabase.from("message_threads").select("id", { count: "exact", head: true }).eq("status", "open").eq("awaiting", "staff");
   const now = new Date();
   const board = await getReceptionBoard(supabase, session, now);
   const { count: requestCount } = await supabase.from("appointment_requests").select("id", { count: "exact", head: true }).eq("status", "open");
@@ -57,6 +58,9 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
       />
 
       {error ? <div className="mb-gutter"><Alert tone="danger" title="That didn't work">{error}</Alert></div> : null}
+      {(msgWaiting ?? 0) > 0 ? (
+        <div className="mb-gutter"><Alert tone="info" title={`${msgWaiting} patient message${msgWaiting === 1 ? "" : "s"} waiting for a reply`}><Link href="/messages">Open messages</Link></Alert></div>
+      ) : null}
       {(requestCount ?? 0) > 0 ? (
         <div className="mb-gutter"><Alert tone="info" title={`${requestCount} appointment request${requestCount === 1 ? "" : "s"} from patients`}><Link href="/appointments/requests">Reply to them</Link></Alert></div>
       ) : null}
