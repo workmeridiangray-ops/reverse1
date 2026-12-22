@@ -1,4 +1,5 @@
 "use server";
+import { endAccess } from "@/lib/server/support";
 import { action, str } from "@/lib/server/action";
 import { UserError, plat } from "@/lib/server/db";
 import { audit, auditPlat } from "@/lib/server/audit";
@@ -92,6 +93,7 @@ export const grantSupportAction = action("admin.users", async ({ fd, ctx }) => {
   const r = await plat("update support_access set status=$2, approved_by=$3, expires_at=case when $2='approved' then now()+($4||' hours')::interval end where id=$1 and company_id=$5 and status='requested' returning id", [id, str(fd, "decision") === "approve" ? "approved" : "denied", ctx.userId, String(hours), ctx.companyId]);
   if (!r.rowCount) throw new UserError("That request is no longer pending."); await auditPlat({ userId: ctx.userId, companyId: ctx.companyId }, "support_access." + str(fd, "decision"), "support_access", id); return "Recorded.";
 });
+export const endSupportAction = action("admin.users", async ({ fd, ctx }) => { await endAccess(ctx.companyId, ctx, need(fd, "id", "Request")); return "Access ended."; });
 export const markNotificationsRead = action(null, async ({ ctx }) => { await plat("update notifications set read_at=now() where user_id=$1 and read_at is null", [ctx.userId]); return "All marked as read."; });
 // ---------- billing (owner) ----------
 export const cancelSubscriptionAction = action("admin.billing", async ({ fd, ctx }) => {

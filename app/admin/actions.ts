@@ -7,6 +7,10 @@ import { auditPlat } from "@/lib/server/audit";
 import { retryJob } from "@/lib/server/jobs";
 import { processWebhookEvent } from "@/lib/server/billing";
 import { sendEmail } from "@/lib/server/mail";
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/server/auth";
+import { notifyPerm } from "@/lib/server/notify";
+import { enterWorkspace, leaveWorkspace } from "@/lib/server/support";
 import * as pf from "@/lib/server/platform";
 import { parseRupees } from "@/lib/domain/money";
 
@@ -44,9 +48,14 @@ export const replyTicket = admin(["support"], async (fd, uid) => {
   const u = (await plat("select email from users where id=$1", [t.user_id])).rows[0]; if (u) await sendEmail(u.email, `Re: ${t.subject}`, str(fd, "reply")); await auditPlat({ userId: uid }, "platform.ticket_reply", "support_ticket", str(fd, "id")); return "Reply sent.";
 });
 export const requestSupportAccess = admin(["support"], async (fd, uid) => {
-  const id = need(fd, "company", "Company"); await plat("insert into support_access(company_id,requested_by,reason) values ($1,$2,$3)", [id, uid, need(fd, "reason", "Reason")]);
+  const id = need(fd, "company", "Company"); const reason = need(fd, "reason", "Reason");
+  const open = await plat("select 1 from support_access where company_id=$1 and requested_by=$2 and (status='requested' or (status='approved' and expires_at > now()))", [id, uid]); if (open.rowCount) throw new UserError("You already have an open request for this company. See Support & leads.", "conflict");
+  await plat("insert into support_access(company_id,requested_by,reason) values ($1,$2,$3)", [id, uid, reason]); await notifyPerm(id, "admin.users", "Platform support asks to view your workspace", "/app/settings", `Reason: ${reason}. Nobody can see your data unless you approve.`);
   await auditPlat({ userId: uid, companyId: id }, "platform.support_access_requested", "company", id); return "Request sent to the company owner for approval.";
 });
+export const enterSupportView = pubAction(async (fd) => { const a = await requirePlatform("support"); await enterWorkspace(a.session.id, a.user, need(fd, "id", "Request")); return { redirect: "/app" }; });
+/** Works even if the platform role was removed meanwhile, so nobody is stuck in the view. */
+export async function leaveSupportView() { const a = await requireUser(); await leaveWorkspace(a.session.id, a.user); redirect(a.user.platformRole ? "/admin/support" : "/workspaces"); }
 export const retryJobAction = admin(["techops"], async (fd, uid) => { await retryJob(need(fd, "id", "Job")); await auditPlat({ userId: uid }, "platform.job_retry", "job", str(fd, "id")); return "Re-queued."; });
 export const retryWebhook = admin(["techops", "billing"], async (fd, uid) => { await plat("update webhook_events set status='received' where id=$1 and status='failed'", [need(fd, "id", "Event")]); await processWebhookEvent(str(fd, "id")); await auditPlat({ userId: uid }, "platform.webhook_retry", "webhook", str(fd, "id")); return "Reprocessed."; });
 export const postAnnouncement = admin(["owner"], async (fd, uid) => { await plat("insert into announcements(title,body) values ($1,$2)", [need(fd, "title", "Title"), need(fd, "body", "Body")]); await auditPlat({ userId: uid }, "platform.announcement"); return "Published on the updates page."; });

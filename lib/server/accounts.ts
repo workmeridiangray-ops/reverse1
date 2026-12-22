@@ -146,6 +146,6 @@ export async function changeMember(companyId: string, by: string, membershipId: 
 export async function switchWorkspace(sessionId: string, userId: string, companyId: string) {
   const m = await plat("select 1 from memberships where user_id=$1 and company_id=$2 and active", [userId, companyId]);
   if (!m.rowCount) throw new UserError("You are not a member of that workspace.", "denied");
-  await plat("update sessions set company_id=$2 where id=$1", [sessionId, companyId]);
+  await plat("update sessions set company_id=$2, support_access_id=null where id=$1", [sessionId, companyId]);
 }
 void audit;

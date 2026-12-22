@@ -1,11 +1,12 @@
 import { requireCompany } from "@/lib/server/auth";
 import { rd, opts } from "@/lib/server/read";
 import { plat } from "@/lib/server/db";
-import { Page, Card, DataTable, Badge, Field, Grid, Hidden, Note, A, date } from "@/components/ui";
+import { Page, Card, DataTable, Badge, Field, Grid, Hidden, Note, A, date, dt } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
 import { closureAction } from "../actions3";
-import { saveCompany, inviteAction, revokeInviteAction, changeMemberAction, importAction, clearDemoFlag, grantSupportAction } from "../actions2";
+import { saveCompany, inviteAction, revokeInviteAction, changeMemberAction, importAction, clearDemoFlag, grantSupportAction, endSupportAction } from "../actions2";
 import { ROLES, ROLE_LABEL, ROLE_PERMS, SENSITIVE } from "@/lib/server/perms";
+const live = (s: any) => s.status === "approved" && new Date(s.expires_at) > new Date();
 export const metadata = { title: "Settings & team" };
 export default async function P() {
   const a = await requireCompany("admin.users"); const cid = a.company.id; const owner = a.membership.role === "owner";
@@ -32,8 +33,8 @@ export default async function P() {
     {owner && <Card title="Export & closure" className="mt-6"><p className="mb-3 text-sm text-muted">Download your data any time. After a closure is confirmed, exports stay available for 30 days.</p>
       <div className="flex flex-wrap gap-2">{[["items", "Items"], ["movements", "Stock ledger"], ["sales-orders", "Sales orders"], ["purchase-orders", "Purchase orders"], ["work-orders", "Work orders"], ["job-costs", "Job costs"], ["audit", "Audit trail"]].map(([k, t]) => <a key={k} className="btn-secondary btn-sm" href={`/api/export/${k}`}>{t} CSV</a>)}</div>
       {co.closure_requested_at ? <Note tone="warn">Closure requested {date(co.closure_requested_at)}. Our team will contact you to confirm.</Note> : <ActionForm action={closureAction} submit="Request account closure" danger className="mt-4 border-t border-line pt-3" confirm="Request closure of this workspace? Nothing is deleted until we confirm with you."><Field label="Reason for leaving" name="reason" required /></ActionForm>}</Card>}
-    <Card title="Support access" className="mt-6"><p className="mb-2 text-sm text-muted">Platform support can only see your data after you approve a time-limited request. Every access is audited.</p>
-      {sa.length === 0 ? <p className="text-sm">No requests.</p> : <ul className="divide-y divide-line text-sm">{sa.map((s: any) => <li key={s.id} className="py-2"><b>{s.email}</b>: {s.reason} <Badge s={s.status} />{s.expires_at && <span className="text-muted"> until {date(s.expires_at)}</span>}{s.status === "requested" && <div className="mt-2 flex gap-2"><ActionForm action={grantSupportAction} submit="Approve (4 h)" small><Hidden name="id" value={s.id} /><input type="hidden" name="decision" value="approve" /><input type="hidden" name="hours" value="4" /></ActionForm><ActionForm action={grantSupportAction} submit="Deny" small secondary><Hidden name="id" value={s.id} /><input type="hidden" name="decision" value="deny" /></ActionForm></div>}</li>)}</ul>}</Card>
+    <Card title="Support access" className="mt-6"><p className="mb-2 text-sm text-muted">Platform support can only see your data after you approve a time-limited request. It is view only: they cannot change or download anything, and every page they open is in your audit trail.</p>
+      {sa.length === 0 ? <p className="text-sm">No requests.</p> : <ul className="divide-y divide-line text-sm">{sa.map((s: any) => <li key={s.id} className="py-2"><b>{s.email}</b>: {s.reason} <Badge s={live(s) || s.status !== "approved" ? s.status : "expired"} />{s.expires_at && s.status === "approved" && <span className="text-muted"> until {dt(s.expires_at)}</span>}{s.entered_at && <span className="text-muted"> · first opened {dt(s.entered_at)}</span>}{live(s) && <ActionForm action={endSupportAction} submit="End access now" small secondary className="mt-2"><Hidden name="id" value={s.id} /></ActionForm>}{s.status === "requested" && <div className="mt-2 flex gap-2"><ActionForm action={grantSupportAction} submit="Approve (4 h)" small><Hidden name="id" value={s.id} /><input type="hidden" name="decision" value="approve" /><input type="hidden" name="hours" value="4" /></ActionForm><ActionForm action={grantSupportAction} submit="Deny" small secondary><Hidden name="id" value={s.id} /><input type="hidden" name="decision" value="deny" /></ActionForm></div>}</li>)}</ul>}</Card>
   </Page>;
 }
 void opts;

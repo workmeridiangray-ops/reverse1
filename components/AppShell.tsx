@@ -2,6 +2,8 @@ import Link from "next/link";
 import { logoutAction, switchWorkspaceAction } from "@/app/(auth)/actions";
 import { can, type Perm, type Role, ROLE_LABEL } from "@/lib/server/perms";
 import { plat } from "@/lib/server/db";
+import { leaveSupportView } from "@/app/admin/actions";
+import { dt } from "@/components/ui";
 import { activePublicIncident } from "@/lib/server/platform";
 import type { CompanyAuth } from "@/lib/server/auth";
 
@@ -38,15 +40,16 @@ export async function AppShell({ auth, children }: { auth: CompanyAuth; children
           <div className="flex min-w-0 items-center gap-2"><span className="truncate font-medium" title="Workspace">{auth.company.name}</span>
             {auth.company.demo && <span className="rounded bg-[#FBF0D9] px-2 py-0.5 text-xs text-warn">DEMO DATA</span>}
             {sub !== "active" && <Link href="/app/settings/billing" className="rounded bg-[#FBF0D9] px-2 py-0.5 text-xs text-warn">{sub.replace("_", " ")}</Link>}</div>
-          {mems.length > 1 && <form action={switchWorkspaceAction} className="flex items-center gap-1"><label className="sr-only" htmlFor="ws">Switch workspace</label>
+          {!auth.support && mems.length > 1 && <form action={switchWorkspaceAction} className="flex items-center gap-1"><label className="sr-only" htmlFor="ws">Switch workspace</label>
             <select id="ws" name="company" defaultValue={auth.company.id} className="input !min-h-[36px] w-40 py-0 text-sm">{mems.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select><button className="btn-secondary btn-sm">Switch</button></form>}
           <form action="/app/search" className="ml-auto flex items-center gap-1"><label className="sr-only" htmlFor="gs">Search</label><input id="gs" name="q" placeholder="Search items, orders, batches…" className="input !min-h-[36px] w-44 py-0 text-sm sm:w-64" /></form>
-          <Link href="/app/notifications" className="btn-secondary btn-sm" aria-label={`Notifications, ${unread} unread`}>🔔 {unread > 0 && <b>{unread}</b>}</Link>
+          {!auth.support && <Link href="/app/notifications" className="btn-secondary btn-sm" aria-label={`Notifications, ${unread} unread`}>🔔 {unread > 0 && <b>{unread}</b>}</Link>}
           <details className="relative"><summary className="btn-secondary btn-sm cursor-pointer list-none">{auth.user.name.split(" ")[0]}</summary>
-            <div className="absolute right-0 top-11 z-40 w-56 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg"><div className="px-2 py-1 text-xs text-muted">{auth.user.email}<br />{ROLE_LABEL[role]}</div>
+            <div className="absolute right-0 top-11 z-40 w-56 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg"><div className="px-2 py-1 text-xs text-muted">{auth.user.email}<br />{auth.support ? "Platform support (view only)" : ROLE_LABEL[role]}</div>
               <Link className="block rounded px-2 py-2 hover:bg-sunken" href="/app/profile">Profile & security</Link><Link className="block rounded px-2 py-2 hover:bg-sunken" href="/workspaces">Switch workspace</Link>
               <form action={logoutAction}><button className="w-full rounded px-2 py-2 text-left hover:bg-sunken">Sign out</button></form></div></details>
         </header>
+        {auth.support && <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-[#17212F] px-4 py-2 text-sm text-white"><span><b>Support view, read only.</b> You are looking at {auth.company.name} until {dt(auth.support.until)}. The company can see every page you open.</span><form action={leaveSupportView} className="ml-auto"><button className="min-h-[36px] rounded border border-white/60 px-3 font-medium">Exit workspace</button></form></div>}
         {incident && <div role="status" className={`px-4 py-2 text-sm ${incident.severity === "minor" ? "bg-[#FBF0D9] text-warn" : "bg-[#FBE6E6] text-danger"}`}><b>Service issue:</b> {incident.title}. <Link className="underline" href="/status">See the latest update</Link></div>}
         {!auth.user.verified && <div className="bg-[#FBF0D9] px-4 py-2 text-sm text-warn">Please verify your email. <Link className="underline" href="/app/profile">Resend the link</Link></div>}
         <main id="main">{children}</main>

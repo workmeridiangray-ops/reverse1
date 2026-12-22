@@ -1,7 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireCompany, type CompanyAuth, clientIp } from "./auth";
+import { requireCompany, type CompanyAuth, clientIp, getAuth } from "./auth";
 import { friendly, tx, type Db } from "./db";
 import type { Perm } from "./perms";
 import type { Ctx } from "./svc/ctx";
@@ -15,6 +15,7 @@ export const reqNum = (fd: FormData, k: string, label: string) => { const n = nu
 /** Wraps a tenant mutation: server-side auth + permission, tenant-bound transaction, friendly errors, cache refresh. */
 export function action(perm: Perm | null, fn: (a: ActionArgs) => Promise<string | { redirect: string } | void>, opts?: { allowSuspended?: boolean }) {
   return async (_prev: FormState, fd: FormData): Promise<FormState> => {
+    const who = await getAuth(); if (who && !("expired" in who) && who.support) return { error: "Support view is read only. Nothing was changed." };
     const auth = await requireCompany(perm ?? undefined, opts);
     const ctx: Ctx = { companyId: auth.company.id, userId: auth.user.id, role: auth.membership.role, plantIds: auth.membership.plantIds, label: auth.user.email, ip: await clientIp() };
     let out: string | { redirect: string } | void;

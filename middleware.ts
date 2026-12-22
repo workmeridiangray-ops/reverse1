@@ -5,6 +5,7 @@ export function middleware(req: NextRequest) {
     const url = req.nextUrl.clone(); url.pathname = "/login"; url.search = `?next=${encodeURIComponent(req.nextUrl.pathname + req.nextUrl.search)}`;
     return NextResponse.redirect(url);
   }
-  return NextResponse.next();
+  const headers = new Headers(req.headers); headers.set("x-app-path", req.nextUrl.pathname + req.nextUrl.search);   // lets the server record which page a support session opened
+  return NextResponse.next({ request: { headers } });
 }
 export const config = { matcher: ["/app/:path*", "/admin/:path*", "/portal/:path*", "/workspaces"] };

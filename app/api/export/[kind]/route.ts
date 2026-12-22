@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_: Request, { params }: { params: Promise<{ kind: string }> }) {
   const a = await getAuth();
   if (!a || "expired" in a || !a.company || !a.membership) return new NextResponse("Sign in required", { status: 401 });
+  if (a.support) return new NextResponse("Support view cannot download company data", { status: 403 });
   const { kind } = await params; const role = a.membership.role;
   const need = kind === "job-costs" ? "cost.read" : ["items", "movements", "sales-orders", "purchase-orders", "work-orders"].includes(kind) ? "export" : "report.read";
   if (!can(role, need) || !can(role, "export") && kind === "job-costs") return new NextResponse("Not allowed", { status: 403 });

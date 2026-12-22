@@ -14,10 +14,11 @@ export type Db = pg.PoolClient;
 export type TenantCtx = { companyId: string; userId?: string | null; plantIds?: string[] };
 
 /** Run in a transaction. With ctx the transaction is bound to one company: RLS then hides every other company's rows. */
-export async function tx<T>(fn: (c: Db) => Promise<T>, ctx?: TenantCtx, opts?: { serializable?: boolean }): Promise<T> {
+export async function tx<T>(fn: (c: Db) => Promise<T>, ctx?: TenantCtx, opts?: { serializable?: boolean; readOnly?: boolean }): Promise<T> {
   const c = await pool.connect();
   try {
     await c.query(opts?.serializable ? "begin isolation level repeatable read" : "begin");
+    if (opts?.readOnly) await c.query("set transaction read only");
     if (ctx) await c.query("select set_config('app.company_id',$1,true), set_config('app.user_id',$2,true), set_config('app.plant_ids',$3,true)", [ctx.companyId, ctx.userId ?? "", (ctx.plantIds ?? []).join(",")]);
     const r = await fn(c);
     await c.query("commit");

@@ -44,10 +44,10 @@ export const acceptInviteAction = pubAction(async (fd) => {
   const a = await getAuth(); const uid = a && !("expired" in a) ? a.user.id : null;
   const r = await acc.acceptInvitation(str(fd, "token"), uid, { name: str(fd, "name"), password: String(fd.get("password") ?? "") });
   if (!uid) await createSession(r.userId, true);
-  else await plat("update sessions set company_id=$2 where id=$1", [(a as any).session.id, r.companyId]);
+  else await plat("update sessions set company_id=$2, support_access_id=null where id=$1", [(a as any).session.id, r.companyId]);
   const role = (await plat("select role from memberships where user_id=$1 and company_id=$2", [r.userId, r.companyId])).rows[0].role;
-  if (uid) await plat("update sessions set company_id=$2 where user_id=$1 and revoked_at is null and id=$3", [r.userId, r.companyId, (a as any).session.id]);
-  else await plat("update sessions set company_id=$2 where user_id=$1 and revoked_at is null", [r.userId, r.companyId]);
+  if (uid) await plat("update sessions set company_id=$2, support_access_id=null where user_id=$1 and revoked_at is null and id=$3", [r.userId, r.companyId, (a as any).session.id]);
+  else await plat("update sessions set company_id=$2, support_access_id=null where user_id=$1 and revoked_at is null", [r.userId, r.companyId]);
   return { redirect: role === "customer" || role === "supplier" ? "/portal" : "/app" };
 });
 export async function logoutAction() { await destroySession(); redirect("/login?out=1"); }
