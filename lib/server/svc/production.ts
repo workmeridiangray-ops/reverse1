@@ -96,6 +96,10 @@ export async function opAction(c: Db, x: Ctx, opId: string, action: "start" | "p
     if (op.status === "done") throw new UserError("This operation is finished.", "conflict");
     const prev = await c.query("select 1 from wo_operations where work_order_id=$1 and seq<$2 and status<>'done' limit 1", [op.work_order_id, op.seq]);
     if (prev.rowCount) throw new UserError("A previous operation is not finished. Operations run in sequence.", "conflict");
+    if (op.machine_id) {
+      const busy = (await c.query("select w.number, m.code from wo_operations o join work_orders w on w.id=o.work_order_id join machines m on m.id=o.machine_id where o.machine_id=$1 and o.status='running' and o.id<>$2 limit 1", [op.machine_id, opId])).rows[0];
+      if (busy) throw new UserError(`Machine ${busy.code} is running job ${busy.number}. Pause or finish that first, or ask a planner to move this operation.`, "conflict");
+    }
     await c.query("update wo_operations set status='running', started_at=now(), actual_start=coalesce(actual_start,now()), operator_id=$2 where id=$1", [opId, x.userId]);
     await c.query("update work_orders set status='in_progress' where id=$1 and status='released'", [op.work_order_id]);
   } else {

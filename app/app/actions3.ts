@@ -2,6 +2,7 @@
 import { action, str, num } from "@/lib/server/action";
 import { UserError } from "@/lib/server/db";
 import * as x from "@/lib/server/svc/extras";
+import * as cap from "@/lib/server/svc/capacity";
 import { parseRupees } from "@/lib/domain/money";
 const need = (fd: FormData, k: string, l: string) => { const v = str(fd, k); if (!v) throw new UserError(`${l} is required.`); return v; };
 const pos = (fd: FormData, k: string, l: string) => { const v = num(fd, k); if (!Number.isFinite(v) || v <= 0) throw new UserError(`${l} must be greater than zero.`); return v; };
@@ -26,3 +27,18 @@ export const saveCountLines = action("inv.post", async ({ fd, c }) => {
 });
 export const postCountAction = action("inv.adjust", async ({ fd, ctx, c }) => { const r = await x.postCount(c, ctx, need(fd, "sheet", "Sheet"), str(fd, "reason")); return `Posted: ${r.adjusted} of ${r.lines} lines needed an adjustment.`; });
 export const closureAction = action("settings", async ({ fd, ctx, c }) => { await x.requestClosure(c, ctx, str(fd, "reason")); return "Closure requested. Download your exports now; our team will contact you to confirm."; });
+// ---------- capacity & machine allocation ----------
+export const allocateMachineAction = action("prod.write", async ({ fd, ctx, c }) => {
+  const r = await cap.allocateMachine(c, ctx, need(fd, "id", "Operation"), str(fd, "machine") || null, str(fd, "reason"));
+  return !r.machine ? "Saved." : r.clashes.length ? `On ${r.machine}, over capacity on ${r.clashes.length} day(s) as you allowed.` : `Allocated to ${r.machine}.`;
+});
+export const saveExceptionAction = action("prod.write", async ({ fd, ctx, c }) => {
+  const h = num(fd, "hours"); if (!Number.isFinite(h)) throw new UserError("Enter the hours available (0 for closed).");
+  const from = need(fd, "from", "First day"); const n = await cap.saveException(c, ctx, { plantId: need(fd, "plant", "Plant"), workCentreId: str(fd, "wc") || null, machineId: str(fd, "machine") || null, from, to: str(fd, "to") || from, hours: h, reason: str(fd, "reason") });
+  return `Capacity set for ${n} day(s).`;
+});
+export const removeExceptionAction = action("prod.write", async ({ fd, ctx, c }) => { await cap.removeException(c, ctx, need(fd, "id", "Exception")); return "Removed. The normal shift applies again."; });
+export const machineServiceAction = action("prod.write", async ({ fd, ctx, c }) => {
+  const on = str(fd, "active") === "1"; const r = await cap.setMachineActive(c, ctx, need(fd, "id", "Machine"), on, str(fd, "reason"));
+  return on ? `${r.code} is back in service.` : `${r.code} is out of service.${r.freed ? ` ${r.freed} operation(s) need another machine.` : ""}`;
+});

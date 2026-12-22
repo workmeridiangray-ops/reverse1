@@ -9,7 +9,7 @@ const NAV: { group: string; items: [string, string, Perm | null][] }[] = [
   { group: "Masters", items: [["/app/items", "Items", "master.read"], ["/app/partners", "Customers & suppliers", "master.read"], ["/app/setup", "Plants & work centres", "master.read"]] },
   { group: "Engineering", items: [["/app/boms", "BOMs & routings", "master.read"], ["/app/changes", "Engineering changes", "master.read"]] },
   { group: "Sales", items: [["/app/sales", "Orders & quotes", "sales.read"], ["/app/forecasts", "Forecasts", "sales.read"]] },
-  { group: "Planning", items: [["/app/planning", "MRP & suggestions", "plan.run"], ["/app/schedule", "Schedule & load", "prod.read"]] },
+  { group: "Planning", items: [["/app/planning", "MRP & suggestions", "plan.run"], ["/app/schedule", "Schedule & load", "prod.read"], ["/app/schedule/capacity", "Capacity & machines", "prod.read"]] },
   { group: "Procurement", items: [["/app/purchasing", "Purchase orders", "proc.read"], ["/app/purchasing/requests", "Requests & RFQs", "proc.read"], ["/app/subcontract", "Subcontracting", "proc.read"]] },
   { group: "Inventory", items: [["/app/inventory", "Stock & movements", "inv.read"], ["/app/inventory/counts", "Count sheets", "inv.read"], ["/app/labels", "Barcode labels", "inv.read"], ["/app/trace", "Traceability & recall", "inv.read"]] },
   { group: "Production", items: [["/app/production", "Work orders", "prod.read"], ["/app/shopfloor", "Shop floor", "shop.operate"], ["/app/maintenance", "Maintenance & downtime", "prod.read"]] },

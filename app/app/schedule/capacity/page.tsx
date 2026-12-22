@@ -1,0 +1,46 @@
+import { requireCompany } from "@/lib/server/auth";
+import { rd, opts } from "@/lib/server/read";
+import { Page, Card, DataTable, A, Badge, Field, Grid, Hidden, LinkBtn, Note, date, fmt } from "@/components/ui";
+import { ActionForm } from "@/components/ActionForm";
+import { allocateMachineAction, saveExceptionAction, removeExceptionAction, machineServiceAction } from "../../actions3";
+import { capacityBoard } from "@/lib/server/svc/capacity";
+import { overloaded, type CapCell } from "@/lib/domain/capacity";
+import { addDays, iso } from "@/lib/domain/dates";
+import { can } from "@/lib/server/perms";
+export const metadata = { title: "Capacity & machines" };
+export const dynamic = "force-dynamic";
+const DAYS = 14;
+function Cell({ c }: { c: CapCell }) {
+  const over = overloaded(c), closed = c.available === 0;
+  const tone = over ? "bg-[#FBE6E6] text-danger font-semibold" : closed ? "bg-sunken text-muted" : c.load === 0 ? "" : c.load >= c.available * 0.85 ? "bg-[#FBF0D9] text-warn" : "bg-[#E4F3EA] text-ok";
+  return <td className={`border-l border-line px-1.5 py-2 text-center text-xs tabular-nums ${tone}`}>{closed && !over ? "closed" : <>{over && <span aria-hidden>⚠ </span>}{fmt(c.load, 1)}/{fmt(c.available, 1)}{over && <span className="sr-only"> over capacity</span>}</>}</td>;
+}
+export default async function P({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const a = await requireCompany("prod.read"); const sp = await searchParams; const today = iso(new Date());
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(sp.from ?? "") && !Number.isNaN(Date.parse(sp.from!)) && sp.from! >= today ? sp.from! : today;
+  const d = await rd(a, async (c) => ({ board: await capacityBoard(c, from, DAYS),
+    ops: (await c.query(`select o.id, o.seq, o.name, o.status, o.work_centre_id, o.machine_id, o.planned_start, o.planned_end, greatest(0,o.planned_min-o.actual_min)/60 hrs, w.code wc, j.number, j.id jid, i.code item from wo_operations o join work_centres w on w.id=o.work_centre_id join work_orders j on j.id=o.work_order_id join items i on i.id=j.item_id
+      where o.status<>'done' and not o.subcontract and j.status in ('released','in_progress') order by (o.machine_id is not null), o.planned_start, j.number, o.seq limit 100`)).rows,
+    machines: (await c.query("select m.*, w.code wc from machines m join work_centres w on w.id=m.work_centre_id order by w.code, m.code")).rows,
+    plants: opts((await c.query("select id, code, name from plants where active order by code")).rows), wcs: opts((await c.query("select id, code, name from work_centres order by code")).rows),
+    ex: (await c.query("select e.*, p.code plant, w.code wc, m.code machine from capacity_exceptions e join plants p on p.id=e.plant_id left join work_centres w on w.id=e.work_centre_id left join machines m on m.id=e.machine_id where e.day >= current_date order by e.day, p.code limit 60")).rows }));
+  const w = can(a.membership.role, "prod.write"); const { board } = d;
+  return <Page title="Capacity & machines" crumbs={[["Schedule & load", "/app/schedule"], ["Capacity"]]} sub="Planned hours against available hours, day by day. Each active machine offers the work centre’s hours per day." actions={<>{from > today && <LinkBtn href={`/app/schedule/capacity?from=${addDays(from, -DAYS)}`}>← Earlier</LinkBtn>}<LinkBtn href={`/app/schedule/capacity?from=${addDays(from, DAYS)}`}>Later →</LinkBtn></>}>
+    <Note>Hours are spread evenly over the working days of each operation. Overdue work is counted today. This shows overload; it does not reschedule anything for you.</Note>
+    {board.centres.length === 0 ? <Card><p className="text-sm">Add a work centre in <A href="/app/setup">Plants & work centres</A> first.</p></Card> :
+      <div className="card overflow-x-auto"><table className="w-full min-w-[980px]"><caption className="sr-only">Planned and available hours by day</caption>
+        <thead className="border-b border-line bg-canvas"><tr><th scope="col" className="th sticky left-0 bg-canvas">Work centre</th>{board.days.map((x) => <th key={x} scope="col" className="border-l border-line px-1 py-2 text-center text-xs font-semibold text-muted">{new Date(x + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" })}<br />{new Date(x + "T00:00:00Z").toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "UTC" })}</th>)}</tr></thead>
+        {board.centres.map((k) => <tbody key={k.id} className="divide-y divide-line border-b border-line"><tr><th scope="row" className="td sticky left-0 whitespace-nowrap bg-surface text-left font-semibold">{k.code} <span className="font-normal text-muted">({k.plant})</span>{k.unallocated > 0 && k.machines.length > 0 && <div className="text-xs font-normal text-warn">{k.unallocated} without a machine</div>}</th>{k.cells.map((c) => <Cell key={c.day} c={c} />)}</tr>
+          {k.machines.map((m) => <tr key={m.id}><th scope="row" className="td sticky left-0 whitespace-nowrap bg-surface pl-7 text-left font-normal">{m.code}</th>{m.active ? m.cells.map((c) => <Cell key={c.day} c={c} />) : <td colSpan={DAYS} className="border-l border-line bg-sunken px-3 py-2 text-xs text-muted">out of service</td>}</tr>)}</tbody>)}</table></div>}
+    <h2 className="mb-2 mt-6 font-semibold">Machine allocation</h2>
+    <DataTable caption="Open operations and their machines" rows={d.ops} empty="No open operations. Release a work order first." cols={[{ h: "Job", r: (r: any) => <A href={`/app/production/${r.jid}`}>{r.number}</A> }, { h: "Operation", r: (r: any) => `${r.item} · ${r.seq} ${r.name}` }, { h: "Work centre", r: (r: any) => r.wc }, { h: "Planned", r: (r: any) => `${date(r.planned_start)} → ${date(r.planned_end)}`, hideSm: true }, { h: "Hours left", r: (r: any) => fmt(r.hrs, 1), num: true },
+      { h: "Machine", r: (r: any) => { const ms = d.machines.filter((m: any) => m.work_centre_id === r.work_centre_id && (m.active || m.id === r.machine_id)); const cur = ms.find((m: any) => m.id === r.machine_id);
+        if (!w || r.status === "running" || !ms.length) return <>{cur?.code ?? (ms.length ? "Not allocated" : "No machines set up")}{r.status === "running" && <> <Badge s="running" /></>}</>;
+        return <ActionForm key={`${r.id}-${r.machine_id}`} action={allocateMachineAction} submit="Set" small secondary className="flex flex-wrap items-end gap-2"><Hidden name="id" value={r.id} /><select name="machine" aria-label={`Machine for ${r.number} operation ${r.seq}`} defaultValue={r.machine_id ?? ""} className="input !min-h-[36px] w-36"><option value="">Not allocated</option>{ms.map((m: any) => <option key={m.id} value={m.id}>{m.code}</option>)}</select><input name="reason" aria-label={`Reason if over capacity for ${r.number} operation ${r.seq}`} placeholder="Reason if over capacity" className="input !min-h-[36px] w-48" /></ActionForm>; } }]} />
+    <div className="mt-6 grid gap-4 lg:grid-cols-2">
+      <Card title="Holidays, overtime & stoppages"><DataTable rows={d.ex} empty="No changes to the normal shift ahead." cols={[{ h: "Day", r: (r: any) => date(r.day) }, { h: "Applies to", r: (r: any) => r.machine ?? r.wc ?? `All of ${r.plant}` }, { h: "Hours", r: (r: any) => (Number(r.hours) === 0 ? "closed" : fmt(r.hours, 1)), num: true }, { h: "Reason", r: (r: any) => r.reason, hideSm: true }, ...(w ? [{ h: "", r: (r: any) => <ActionForm action={removeExceptionAction} submit="Remove" small secondary><Hidden name="id" value={r.id} /></ActionForm> }] : [])]} />
+        {w && <ActionForm action={saveExceptionAction} submit="Save capacity change" className="mt-4" resetOnOk><Grid><Field label="Plant" name="plant" required options={d.plants} /><Field label="Work centre (blank = whole plant)" name="wc" options={d.wcs} /><Field label="Machine (optional)" name="machine" options={d.machines.map((m: any) => ({ value: m.id, label: `${m.code} (${m.wc})` }))} /><Field label="Hours available per day" name="hours" type="number" step="any" min={0} max={24} required hint="0 = closed. For overtime, enter the full day’s hours. Applies to each machine." /><Field label="First day" name="from" type="date" min={today} required /><Field label="Last day (blank = same day)" name="to" type="date" min={today} /><Field label="Reason" name="reason" required placeholder="Diwali holiday" className="sm:col-span-2" /></Grid></ActionForm>}</Card>
+      <Card title="Machines"><DataTable rows={d.machines} empty="No machines yet. Add them in Plants & work centres." cols={[{ h: "Machine", r: (r: any) => `${r.code} — ${r.name}` }, { h: "Work centre", r: (r: any) => r.wc }, { h: "Status", r: (r: any) => <Badge s={r.active ? "active" : "suspended"} label={r.active ? "in service" : "out of service"} /> },
+        ...(w ? [{ h: "", r: (r: any) => r.active ? <details><summary className="cursor-pointer text-brand">Take out</summary><ActionForm action={machineServiceAction} submit="Take out of service" small danger className="mt-2 w-52"><Hidden name="id" value={r.id} /><Hidden name="active" value="0" /><Field label="Reason" name="reason" required /></ActionForm></details> : <ActionForm action={machineServiceAction} submit="Return to service" small secondary><Hidden name="id" value={r.id} /><Hidden name="active" value="1" /></ActionForm> }] : [])]} /></Card>
+    </div></Page>;
+}
