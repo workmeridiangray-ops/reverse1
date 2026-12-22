@@ -285,6 +285,38 @@ isOneToOne: false
       referencedColumns: ["id","clinic_id"]
     }
                   ]
+                },"invitations": {
+                  Row: {
+                    "accepted_at": string | null,"clinic_id": string,"created_at": string,"created_by": string,"email": string,"expires_at": string,"full_name": string,"id": string,"patient_id": string | null,"role": Database["public"]['Enums']["app_role"],"status": string,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"clinic_id": string,"created_at"?: string,"created_by": string,"email": string,"expires_at": string,"full_name": string,"id"?: string,"patient_id"?: string | null,"role": Database["public"]['Enums']["app_role"],"status"?: string,"token_hash": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"clinic_id"?: string,"created_at"?: string,"created_by"?: string,"email"?: string,"expires_at"?: string,"full_name"?: string,"id"?: string,"patient_id"?: string | null,"role"?: Database["public"]['Enums']["app_role"],"status"?: string,"token_hash"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invitations_clinic_id_fkey"
+      columns: ["clinic_id"]
+isOneToOne: false
+      referencedRelation: "clinics"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invitations_created_by_clinic_id_fkey"
+      columns: ["created_by","clinic_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id","clinic_id"]
+    },{
+      foreignKeyName: "invitations_patient_id_clinic_id_fkey"
+      columns: ["patient_id","clinic_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["id","clinic_id"]
+    }
+                  ]
                 },"invoice_lines": {
                   Row: {
                     "clinic_id": string,"created_at": string,"description": string,"id": string,"invoice_id": string,"quantity": number,"unit_price_minor": number
@@ -865,7 +897,10 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "adjust_stock":
+            "accept_invitation":
+{ Args: { "p_hash": string,"p_user": string }; Returns: undefined
+                           },
+"adjust_stock":
 { Args: { "p_batch": string,"p_delta": number,"p_note": string,"p_reason": string }; Returns: undefined
                            },
 "analytics_lab_durations":
@@ -881,6 +916,11 @@ isOneToOne: false
                            },
 "log_record_access":
 { Args: { "p_reason"?: string,"p_record_id": string,"p_table": string }; Returns: undefined
+                           },
+"lookup_invitation":
+{ Args: { "p_hash": string }; Returns: {
+              "clinic_name": string,"email": string,"full_name": string,"id": string,"role": Database["public"]['Enums']["app_role"],"state": string
+            }[]
                            },
 "update_my_details":
 { Args: { "p_address": string,"p_communication": boolean,"p_email": string,"p_phone": string }; Returns: undefined

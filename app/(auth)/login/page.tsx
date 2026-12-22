@@ -6,8 +6,8 @@ import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
-  const { next, error } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; welcome?: string }> }) {
+  const { next, error, welcome } = await searchParams;
   return (
     <main className="grid min-h-screen place-items-center px-4 py-12">
       <div className="w-full max-w-md">
@@ -15,6 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="rounded-lg border border-line bg-surface p-8 shadow-raised">
           <h1 className="mb-1 text-heading font-bold">Sign in</h1>
           <p className="mb-6 text-ink-700">Use the account your clinic gave you.</p>
+          {welcome ? <div className="mb-5"><Alert tone="ok" title="Your account is ready">Sign in with your email and the password you just chose.</Alert></div> : null}
           {error === "no-access" ? (
             <div className="mb-5">
               <Alert tone="warn" title="Your account isn't active">Ask your clinic administrator to restore access.</Alert>

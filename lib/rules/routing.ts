@@ -47,7 +47,7 @@ export const ROUTE_ACCESS: ReadonlyArray<readonly [string, readonly Role[]]> = [
   ["/billing", ["admin", "receptionist"]],
 ];
 
-export const PUBLIC_PATHS: readonly string[] = ["/login", "/auth"];
+export const PUBLIC_PATHS: readonly string[] = ["/login", "/auth", "/invite"];
 
 function matches(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
@@ -95,6 +95,7 @@ export function navFor(role: Role): NavItem[] {
       { href: "/appointments/requests", label: "Requests" },
       { href: "/billing", label: "Billing" },
       { href: "/admin/analytics", label: "Analytics" },
+      { href: "/admin/invitations", label: "Invitations" },
       { href: "/admin/lab", label: "Lab ranges" },
       { href: "/admin/audit", label: "Audit log" },
     ],

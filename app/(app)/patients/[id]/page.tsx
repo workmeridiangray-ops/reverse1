@@ -109,6 +109,13 @@ export default async function PatientPage({ params, searchParams }: { params: Pr
             />
             {consent !== "complete" && canBill ? <p className="mt-4"><Link href={`/patients/${id}/edit`}>Record consent</Link></p> : null}
           </Card>
+          {session.role === "admin" ? (
+            <Card title="Patient portal" as="aside">
+              {p.auth_user_id ? <p>This patient has a portal account.</p> : (
+                <p>No portal account yet. <Link href={`/admin/invitations?patient=${id}`}>Invite this patient</Link></p>
+              )}
+            </Card>
+          ) : null}
         </div>
       </div>
     </>

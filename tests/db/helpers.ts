@@ -158,6 +158,7 @@ export async function attempt(q: Q, sql: string, params?: readonly unknown[]): P
 export async function act(q: Q, user: UserKey | null): Promise<void> {
   if (user === null) {
     await q("reset role");
+    await q(`select set_config('request.jwt.claims', '{}', true)`); // no signed-in user, like a service-role request
     return;
   }
   await q("reset role");
@@ -194,4 +195,19 @@ export async function commitStep<T>(q: Q, fn: () => Promise<T>): Promise<{ ok: t
     await q("rollback to savepoint step");
     return { ok: false, error: (e as Error).message };
   }
+}
+
+/** Run `fn` as the service role (what the server's one admin module uses). Always rolled back. */
+export function asService<T>(fn: (q: Q) => Promise<T>): Promise<T> {
+  return inTx([`set local role service_role`], fn);
+}
+
+/** Create a bare auth user (as the owner) and return its id. */
+export async function makeAuthUser(q: Q, email: string): Promise<string> {
+  const rows = await q<{ id: string }>(
+    `insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+     values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', $1, now(), '{}', '{}', now(), now()) returning id`,
+    [email],
+  );
+  return rows[0]!.id;
 }
