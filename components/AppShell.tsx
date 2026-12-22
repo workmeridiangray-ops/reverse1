@@ -15,7 +15,7 @@ const NAV: { group: string; items: [string, string, Perm | null][] }[] = [
   { group: "Production", items: [["/app/production", "Work orders", "prod.read"], ["/app/shopfloor", "Shop floor", "shop.operate"], ["/app/maintenance", "Maintenance & downtime", "prod.read"]] },
   { group: "Quality", items: [["/app/quality", "Inspections & NCRs", "qa.read"], ["/app/quality/plans", "Inspection plans", "qa.read"]] },
   { group: "Fulfilment", items: [["/app/shipping", "Dispatch & returns", "ship.read"]] },
-  { group: "Finance", items: [["/app/costing", "Job costing", "cost.read"]] },
+  { group: "Finance", items: [["/app/costing", "Job costing", "cost.read"], ["/app/costing/standards", "Standard costs", "cost.read"]] },
   { group: "Company", items: [["/app/settings", "Settings & team", "admin.users"], ["/app/audit", "Audit trail", "audit.read"], ["/app/support", "Help & support", null]] },
 ];
 export async function AppShell({ auth, children }: { auth: CompanyAuth; children: React.ReactNode }) {

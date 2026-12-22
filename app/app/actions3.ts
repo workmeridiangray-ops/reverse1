@@ -3,8 +3,9 @@ import { action, str, num } from "@/lib/server/action";
 import { UserError } from "@/lib/server/db";
 import * as x from "@/lib/server/svc/extras";
 import * as put from "@/lib/server/svc/putaway";
+import * as cv from "@/lib/server/svc/costversions";
 import * as cap from "@/lib/server/svc/capacity";
-import { parseRupees } from "@/lib/domain/money";
+import { formatINR, parseRupees } from "@/lib/domain/money";
 const need = (fd: FormData, k: string, l: string) => { const v = str(fd, k); if (!v) throw new UserError(`${l} is required.`); return v; };
 const pos = (fd: FormData, k: string, l: string) => { const v = num(fd, k); if (!Number.isFinite(v) || v <= 0) throw new UserError(`${l} must be greater than zero.`); return v; };
 const opt = (fd: FormData, k: string) => (str(fd, k) === "" ? null : Number(str(fd, k)));
@@ -51,3 +52,12 @@ export const putawayAction = action("inv.post", async ({ fd, ctx, c }) => {
 export const savePutawayRuleAction = action("master.write", async ({ fd, ctx, c }) => { await put.saveRule(c, ctx, { itemId: need(fd, "item", "Item"), locationId: need(fd, "loc", "Bin"), priority: str(fd, "priority") ? num(fd, "priority") : 10, maxQty: str(fd, "max") ? num(fd, "max") : null }); return "Putaway rule saved."; });
 export const removePutawayRuleAction = action("master.write", async ({ fd, ctx, c }) => { await put.removeRule(c, ctx, need(fd, "id", "Rule")); return "Rule removed."; });
 export const updateLocationAction = action("master.write", async ({ fd, ctx, c }) => { await put.updateLocation(c, ctx, { id: need(fd, "id", "Location"), parentId: str(fd, "parent") || null, isReceiving: fd.get("receiving") === "on", active: fd.get("active") === "on" }); return "Location saved."; });
+// ---------- standard-cost versions ----------
+export const createCostVersion = action("cost.adjust", async ({ fd, ctx, c }) => ({ redirect: "/app/costing/standards/" + (await cv.createVersion(c, ctx, str(fd, "name"), str(fd, "basis") as "standard" | "average")).id }));
+export const recalcCostVersion = action("cost.adjust", async ({ fd, ctx, c }) => `Recalculated ${await cv.recalcVersion(c, ctx, need(fd, "id", "Version"))} items.`);
+export const setManualCost = action("cost.adjust", async ({ fd, ctx, c }) => {
+  let p: number | null = null; try { if (str(fd, "cost")) p = parseRupees(str(fd, "cost")); } catch (e: any) { throw new UserError(e.message); }
+  await cv.setManual(c, ctx, need(fd, "id", "Version"), need(fd, "item", "Item"), p); return p === null ? "Back to the calculated cost." : "Cost set. Items that use it were recalculated.";
+});
+export const discardCostVersion = action("cost.adjust", async ({ fd, ctx, c }) => { await cv.discardVersion(c, ctx, need(fd, "id", "Version")); return { redirect: "/app/costing/standards" }; });
+export const activateCostVersion = action("cost.adjust", async ({ fd, ctx, c }) => { const r = await cv.activateVersion(c, ctx, need(fd, "id", "Version"), str(fd, "reason")); return `${r.number} is now the standard. Made stock was revalued by ${formatINR(r.revaluation)}.`; });

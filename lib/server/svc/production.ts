@@ -35,7 +35,8 @@ export async function releaseWO(c: Db, x: Ctx, woId: string) {
   const ops = (await c.query("select * from routing_ops where routing_id=$1 order by seq", [routing.id])).rows;
   if (!ops.length) throw new UserError("The routing has no operations.");
   const lines = bom ? bom.lines : [];
-  await c.query("update work_orders set status='released', released_at=now(), bom_snapshot=$2, routing_snapshot=$3, version=version+1 where id=$1",
+  await c.query(`update work_orders set status='released', released_at=now(), bom_snapshot=$2, routing_snapshot=$3, version=version+1,
+    std_unit_paise=(select std_cost_paise from items where id=item_id), cost_version_id=(select id from cost_versions where status='active') where id=$1`,
     [woId, JSON.stringify({ itemId: wo.item_id, bomVersion: bom?.version ?? null, yieldPct: bom?.yieldPct ?? 100, lines }), JSON.stringify({ routingId: routing.id, version: routing.version, ops })]);
   for (const l of lines) {
     const q = componentQty(Number(wo.qty), l, bom!.yieldPct);
@@ -111,7 +112,7 @@ export async function opAction(c: Db, x: Ctx, opId: string, action: "start" | "p
 }
 export async function reportOutput(c: Db, x: Ctx, woId: string, good: number, scrap: number, batchCode: string, serials: string[], locationId: string, key?: string) {
   if (good < 0 || scrap < 0 || good + scrap <= 0) throw new UserError("Enter a good or scrap quantity.");
-  const wo = (await c.query("select w.*, i.tracking, i.std_cost_paise from work_orders w join items i on i.id=w.item_id where w.id=$1 for update of w", [woId])).rows[0];
+  const wo = (await c.query("select w.*, i.tracking, coalesce(w.std_unit_paise, i.std_cost_paise) std_cost_paise from work_orders w join items i on i.id=w.item_id where w.id=$1 for update of w", [woId])).rows[0];
   if (!wo || !["released", "in_progress"].includes(wo.status)) throw new UserError("Output can only be reported on an open work order.", "conflict");
   const open = await c.query("select 1 from wo_operations where work_order_id=$1 and status<>'done' and seq < (select max(seq) from wo_operations where work_order_id=$1) limit 1", [woId]);
   if (open.rowCount) throw new UserError("Earlier operations are not finished. Finish them before reporting final output.", "conflict");
@@ -165,8 +166,8 @@ export async function createRework(c: Db, x: Ctx, parentId: string, qty: number,
   const p = (await c.query("select * from work_orders where id=$1", [parentId])).rows[0];
   if (!p) throw new UserError("Parent job not found.", "notfound");
   const num = (await c.query("select next_number($1,'wo','WO') n", [x.companyId])).rows[0].n;
-  const r = await c.query(`insert into work_orders(company_id,number,item_id,plant_id,qty,due_date,parent_wo_id,is_rework,status,item_revision,released_at,bom_snapshot,routing_snapshot)
-    values ($1,$2,$3,$4,$5,$6,$7,true,'released',$8,now(),$9,$10) returning id`, [x.companyId, num, p.item_id, p.plant_id, qty, addDays(iso(new Date()), 3), parentId, p.item_revision, JSON.stringify({ itemId: p.item_id, rework: true, lines: [] }), JSON.stringify({ rework: true })]);
+  const r = await c.query(`insert into work_orders(company_id,number,item_id,plant_id,qty,due_date,parent_wo_id,is_rework,status,item_revision,released_at,bom_snapshot,routing_snapshot,std_unit_paise,cost_version_id)
+    values ($1,$2,$3,$4,$5,$6,$7,true,'released',$8,now(),$9,$10,$11,$12) returning id`, [x.companyId, num, p.item_id, p.plant_id, qty, addDays(iso(new Date()), 3), parentId, p.item_revision, JSON.stringify({ itemId: p.item_id, rework: true, lines: [] }), JSON.stringify({ rework: true }), p.std_unit_paise, p.cost_version_id]);
   const wc = (await c.query("select work_centre_id from wo_operations where work_order_id=$1 order by seq desc limit 1", [parentId])).rows[0];
   if (wc) await c.query("insert into wo_operations(company_id,work_order_id,seq,name,work_centre_id,planned_min,planned_start,planned_end) values ($1,$2,10,'Rework',$3,$4,current_date,current_date)", [x.companyId, r.rows[0].id, wc.work_centre_id, qty * 15]);
   await audit(c, actor(x), "wo.rework", "work_order", r.rows[0].id, { parent: p.number, qty }, reason);

@@ -1,0 +1,24 @@
+import { notFound } from "next/navigation";
+import { requireCompany } from "@/lib/server/auth";
+import { rd } from "@/lib/server/read";
+import { Page, Card, DataTable, A, Badge, Field, Hidden, Note, dt, fmt } from "@/components/ui";
+import { ActionForm } from "@/components/ActionForm";
+import { activateCostVersion, discardCostVersion, recalcCostVersion, setManualCost } from "../../../actions3";
+import { revaluation } from "@/lib/server/svc/costversions";
+import { formatINR } from "@/lib/domain/money";
+import { can } from "@/lib/server/perms";
+const SRC: Record<string, string> = { rolled_up: "calculated", standard: "carried over", average: "average receipt", manual: "set by hand" };
+export default async function P({ params }: { params: Promise<{ id: string }> }) {
+  const a = await requireCompany("cost.read"); const { id } = await params; if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const d = await rd(a, async (c) => { const v = (await c.query("select * from cost_versions where id=$1", [id])).rows[0]; if (!v) return null;
+    return { v, lines: (await c.query("select l.*, i.code, i.name, i.kind from cost_version_lines l join items i on i.id=l.item_id where l.version_id=$1 order by (l.total_paise<>l.previous_paise) desc, i.code limit 500", [id])).rows, rv: v.status === "draft" ? await revaluation(c, id) : null }; });
+  if (!d) notFound(); const { v, rv } = d; const edit = v.status === "draft" && can(a.membership.role, "cost.adjust");
+  const pct = (r: any) => (Number(r.previous_paise) ? ((Number(r.total_paise) - Number(r.previous_paise)) / Number(r.previous_paise)) * 100 : null);
+  return <Page title={`${v.number} · ${v.name}`} crumbs={[["Costing", "/app/costing"], ["Standard costs", "/app/costing/standards"], [v.number]]} sub={v.status === "draft" ? "Draft. Nothing changes until you make it the standard." : v.activated_at ? `Activated ${dt(v.activated_at)}: ${v.activation_reason}` : undefined} actions={<Badge s={v.status === "superseded" || v.status === "discarded" ? "obsolete" : v.status} label={v.status} />}>
+    {v.revaluation_paise != null && <Note>Made stock was revalued by {formatINR(v.revaluation_paise)} when this version was activated.</Note>}
+    <DataTable caption="Item costs" rows={d.lines} cols={[{ h: "Item", r: (r: any) => <><A href={`/app/items/${r.item_id}`}>{r.code}</A><div className="text-xs text-muted">{r.name}</div></> }, { h: "Material", r: (r: any) => formatINR(r.material_paise), num: true, hideSm: true }, { h: "Labour", r: (r: any) => formatINR(r.labour_paise), num: true, hideSm: true }, { h: "Overhead", r: (r: any) => formatINR(r.overhead_paise), num: true, hideSm: true }, { h: "New standard", r: (r: any) => <b>{formatINR(r.total_paise)}</b>, num: true }, { h: "Before", r: (r: any) => formatINR(r.previous_paise), num: true }, { h: "Change", r: (r: any) => { const p = pct(r); return p === null ? (Number(r.total_paise) ? "new" : "—") : p === 0 ? "—" : <span className={p > 0 ? "text-danger" : "text-ok"}>{p > 0 ? "+" : ""}{fmt(p, 1)}%</span>; }, num: true }, { h: "From", r: (r: any) => SRC[r.source], hideSm: true },
+      ...(edit ? [{ h: "", r: (r: any) => <details><summary className="cursor-pointer text-brand">Set cost</summary><ActionForm action={setManualCost} submit="Save" small className="mt-2 w-48"><Hidden name="id" value={id} /><Hidden name="item" value={r.item_id} /><Field label="Unit cost (₹)" name="cost" defaultValue={r.source === "manual" ? (Number(r.total_paise) / 100).toFixed(2) : undefined} hint="Blank returns to the calculated cost." /></ActionForm></details> }] : [])]} />
+    {rv && <Card title={`Effect on made stock: ${formatINR(rv.total)}`} className="mt-4"><DataTable rows={rv.lines} empty="No made stock changes value." cols={[{ h: "Item", r: (r) => r.code }, { h: "On hand", r: (r) => fmt(r.qty, 3), num: true }, { h: "Old", r: (r) => formatINR(r.old), num: true }, { h: "New", r: (r) => formatINR(r.new), num: true }, { h: "Change in value", r: (r) => formatINR(r.change), num: true }]} /><p className="mt-2 text-xs text-muted">Bought material is valued at its average cost, so it does not change.</p></Card>}
+    {edit && <div className="mt-4 grid gap-4 lg:grid-cols-2"><Card title="Make this the standard"><ActionForm action={activateCostVersion} submit="Activate" confirm="Replace the standard costs of these items? Released jobs keep their current standard."><Hidden name="id" value={id} /><Field label="Reason" name="reason" required /></ActionForm></Card>
+      <Card title="Draft"><p className="text-sm text-muted">Recalculate after changing a BOM, routing or work-centre rate. Costs set by hand are kept.</p><div className="flex flex-wrap gap-3"><ActionForm action={recalcCostVersion} submit="Recalculate" secondary><Hidden name="id" value={id} /></ActionForm><ActionForm action={discardCostVersion} submit="Discard draft" danger confirm="Discard this draft?"><Hidden name="id" value={id} /></ActionForm></div></Card></div>}</Page>;
+}

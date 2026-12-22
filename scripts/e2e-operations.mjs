@@ -33,5 +33,12 @@ await p.goto(base + "/app/inventory/putaway"); { const f = form(p, "Save rule");
 await p.reload(); await shot(p, "putaway"); await form(p, "Put away").locator("button").click();
 ok("putaway leaves the overflow waiting", await p.locator('input[aria-label="Quantity of SAMPLE-SEAL"][value="10"]').waitFor({ timeout: 15000 }).then(() => true, () => false));
 
+// ---- standard-cost versions ----
+await p.goto(base + "/app/costing/standards"); { const f = form(p, "Calculate draft"); await f.locator("[name=name]").fill("FY 2027"); await f.locator("button").click(); await p.waitForURL(/standards\/[0-9a-f-]{36}/); }
+ok("cost draft shows calculated items", await seen(p, "calculated")); await shot(p, "costs");
+p.once("dialog", (d) => d.accept()); { const f = form(p, "Activate"); await f.locator("[name=reason]").fill("Annual review"); await f.locator("button").click(); ok("cost version becomes the standard", await seen(p, "Activated")); }
+const pump = (await db.query("select id from items where company_id=$1 and code='SAMPLE-PUMP'", [cid])).rows[0].id;
+await p.goto(base + "/app/items/" + pump); { const f = form(p, "Save changes"); await f.locator("[name=std]").fill("1.00"); await f.locator('button[type=submit]').click(); ok("item form cannot bypass the cost version", await seen(p, "The standard cost comes from cost version")); }
+
 //--next--
 ok("no page errors", errs.length === 0, errs.join(" | ")); await b.close(); await db.end(); console.log(failed ? `${failed} FAILED` : "all passed"); process.exit(failed ? 1 : 0);

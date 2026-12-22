@@ -12,6 +12,7 @@ import * as qa from "@/lib/server/svc/quality";
 import * as ful from "@/lib/server/svc/fulfilment";
 import * as inv from "@/lib/server/svc/inventory";
 import * as cost from "@/lib/server/svc/costing";
+import { assertStdEditable } from "@/lib/server/svc/costversions";
 import { parseRupees } from "@/lib/domain/money";
 
 const need = (fd: FormData, k: string, label: string) => { const v = str(fd, k); if (!v) throw new UserError(`${label} is required.`); return v; };
@@ -55,7 +56,7 @@ export const saveItem = action("master.write", async ({ fd, ctx, c }) => {
     await c.query("insert into item_revisions(company_id,item_id,rev,approved_by) values ($1,$2,'A',$3)", [ctx.companyId, r.rows[0].id, ctx.userId]);
     await audit(c, actor(ctx), "item.create", "item", r.rows[0].id); return { redirect: "/app/items/" + r.rows[0].id };
   }
-  const v = Number(str(fd, "version"));
+  const v = Number(str(fd, "version")); await assertStdEditable(c, id, money(fd, "std", "Standard cost"));
   const r = await c.query("update items set name=$2, lead_time_days=$3, safety_stock=$4, lot_size=$5, std_cost_paise=$6, active=$7, version=version+1 where id=$1 and version=$8 returning id",
     [id, need(fd, "name", "Name"), Math.round(nonneg(fd, "lt", "Lead time")), nonneg(fd, "ss", "Safety stock"), qty(fd, "lot", "Lot size"), money(fd, "std", "Standard cost"), fd.get("active") === "on", v]);
   if (!r.rowCount) throw new UserError("Someone else changed this item while you were editing. Reload to see their changes.", "conflict");

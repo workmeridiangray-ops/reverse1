@@ -7,7 +7,7 @@ import { jobCost } from "@/lib/domain/cost";
 import { can } from "../perms";
 
 export async function jobCostFor(c: Db, woId: string) {
-  const wo = (await c.query("select w.*, i.std_cost_paise from work_orders w join items i on i.id=w.item_id where w.id=$1", [woId])).rows[0];
+  const wo = (await c.query("select w.*, coalesce(w.std_unit_paise, i.std_cost_paise) std_cost_paise, (select number from cost_versions v where v.id=w.cost_version_id) cost_version from work_orders w join items i on i.id=w.item_id where w.id=$1", [woId])).rows[0];
   if (!wo) throw new UserError("Work order not found.", "notfound");
   const mats = (await c.query("select qty, unit_cost_paise from stock_movements where ref_type='work_order' and ref_id=$1 and kind='issue'", [woId])).rows;
   const revs = (await c.query("select qty, unit_cost_paise from stock_movements where kind='reversal' and reverses_id in (select id from stock_movements where ref_type='work_order' and ref_id=$1 and kind='issue')", [woId])).rows;
