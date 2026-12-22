@@ -189,5 +189,6 @@ adjustment, which need a clinician-reviewed formulary.
 - **Messaging.** Patients write to *administrative* (reception and administrators) or *medical* (doctors only). Messages are
   not for emergencies and every screen says so. Wording that looks like an emergency shows a warning and is never blocked;
   the database flags the thread so staff see it first. Limits: 5 new conversations per day, 20 messages per hour per conversation.
-  `CLINICAL PLACEHOLDER`: the urgent phrases (`lib/rules/messaging.ts`, mirrored in the migration) and the 48-hour reply target
-  need clinician and clinic review. Keyword matching is a safety net, not triage.
+  `CLINICAL PLACEHOLDER`: the urgent phrases (`lib/rules/messaging.ts`, mirrored in the newest migration that defines `app.looks_urgent`) and the 48-hour reply target
+  need clinician and clinic review. Phrases match whole words, with common
+  misspellings listed. Keyword matching is a safety net, not triage.
