@@ -29,7 +29,7 @@ Copy `.env.example`, set every value in your host's secret store. `ALLOW_SANDBOX
 - **Background jobs** (email, payment callbacks, renewals): run `npm run worker` (needs `CRON_SECRET`, `APP_URL`) **or** call `POST /api/cron` with `Authorization: Bearer $CRON_SECRET` every minute.
 
 ## 5. Payments (Razorpay)
-Use **test-mode** keys first. Webhook URL: `https://<host>/api/webhooks/payments`, events `payment.captured`, `payment.failed`, `refund.processed`, `payment.dispute.created`; set the same secret as `RAZORPAY_WEBHOOK_SECRET`. Provider-side refunds are *recorded* in Admin → Billing but must be issued in the Razorpay dashboard (not automated).
+Use **test-mode** keys first. Webhook URL: `https://<host>/api/webhooks/payments`, events `payment.captured`, `payment.failed`, `refund.created`, `refund.processed`, `refund.failed`, `payment.dispute.created`; set the same secret as `RAZORPAY_WEBHOOK_SECRET`. Refunds sent from Admin → Billing call the Razorpay API with these keys, so **with live keys they move real money**. Try one full and one partial refund with test-mode keys before going live: this code has only been run against fake answers.
 
 ## 6. Health, logs, monitoring
 `GET /api/health` → `{"status":"ok","db":"up","deadJobs":N}` (503 when the DB is down). Alert on non-200 or `deadJobs > 0`. Application logs go to stdout/stderr (unexpected errors are logged with `unexpected error`). Audit trail: *App → Audit trail* (per company) and *Admin → Audit log*.

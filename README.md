@@ -19,8 +19,8 @@ Dev email is kept in the `email_outbox` table (`EMAIL_PROVIDER=log`); run `npm r
 ## Checks
 ```bash
 npm run typecheck && npm run lint
-npm test                      # 42 tests: domain rules + real-Postgres integration (RLS, ledger, billing, auth)
-npm run build && node scripts/e2e.mjs   # browser acceptance runs: node scripts/e2e.mjs (89 checks) and node scripts/e2e-production.mjs (shop-floor chain), against a started instance (CHROMIUM_PATH=…)
+npm test                      # 95 tests: domain rules + real-Postgres integration (RLS, ledger, billing, auth)
+npm run build && node scripts/e2e.mjs   # browser acceptance runs: node scripts/e2e.mjs (104 checks) (needs the platform owner ops@forgeline.test from npm run bootstrap:platform), node scripts/e2e-production.mjs (shop-floor chain), node scripts/e2e-operations.mjs (capacity, putaway, costs, support view) and node scripts/e2e-office.mjs (2FA QR, approval, views, drafts, refunds), against a started instance (CHROMIUM_PATH=…)
 ```
 ## Docs
 `docs/deployment.md` (deploy, health, backup/restore, rollback) · `docs/admin-guide.md` · `docs/costing.md` · `docs/scope-checklist.md`
