@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import { writeFileSync, mkdirSync } from "node:fs";
 const { chromium } = createRequire(import.meta.url)("playwright");
+const AxeBuilder = createRequire(import.meta.url)("@axe-core/playwright").default ?? createRequire(import.meta.url)("@axe-core/playwright").AxeBuilder;
 const BASE = process.env.E2E_BASE, OUT = process.env.E2E_OUT ?? ".";
 mkdirSync(OUT, { recursive: true });
 const email = `owner${Date.now()}@example.test`;
@@ -186,6 +187,17 @@ await go(`/doc/invoice/${invId}`); await see("Acme Traders Pvt Ltd TAX INVOICE")
 const anon = await fetch(`${BASE}/doc/invoice/${invId}`, { redirect: "manual" }); if (anon.status !== 307) await fail("printable documents must need sign-in"); ok("printable documents require sign-in");
 await go("/app/sales"); await page.getByRole("link", { name: "SO-00001" }).click(); await page.getByRole("link", { name: /^DN-/ }).first().click().catch(() => {}); 
 const dnPage = await ctx.waitForEvent("page", { timeout: 8000 }).catch(() => null); if (dnPage) { await dnPage.waitForLoadState("networkidle"); await seeOn(dnPage, "DELIVERY NOTE"); await seeOn(dnPage, "Received by"); ok("printable delivery note with signature block"); await dnPage.close(); } else await fail("delivery note did not open");
+
+// 10f — hardening: health, security headers, automated accessibility scan (WCAG 2.1 A/AA)
+const health = await fetch(`${BASE}/api/health`); const hj = await health.json(); if (health.status !== 200 || hj.ok !== true) await fail("health: " + JSON.stringify(hj));
+const hdr = (await fetch(`${BASE}/`)).headers; for (const h of ["content-security-policy", "strict-transport-security", "x-frame-options", "x-content-type-options", "referrer-policy", "permissions-policy"]) if (!hdr.get(h)) await fail("missing header " + h);
+if (!/frame-ancestors 'none'/.test(hdr.get("content-security-policy"))) await fail("CSP must forbid framing"); ok("health endpoint is ready; security headers present (CSP, HSTS, framing, referrer, permissions)");
+const scanPages = ["/app", "/app/sales", "/app/sales/new", "/app/customers", "/app/suppliers", "/app/items", "/app/inventory", "/app/inventory/lots", "/app/inventory/labels", "/app/scan", "/app/purchasing", "/app/invoices", "/app/finance", "/app/reports", "/app/projects", "/app/people", "/app/assets", "/app/approvals", "/app/import", "/app/settings", "/app/help", "/workspaces"];
+const violations = []; page.setDefaultTimeout(40000);
+for (const path of scanPages) { console.log("  scanning", path); await go(path); await page.waitForLoadState("load"); await page.waitForTimeout(400); const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze(); for (const v of r.violations) violations.push(`${path}: [${v.impact}] ${v.id} — ${v.help} (${v.nodes.length} node${v.nodes.length > 1 ? "s" : ""}; e.g. ${v.nodes[0].target.join(" ")})`); }
+for (const path of ["/", "/pricing", "/login", "/signup"]) { const pc = await browser.newContext(); const pp = await pc.newPage(); await pp.goto(BASE + path); const r = await new AxeBuilder({ page: pp }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze(); for (const v of r.violations) violations.push(`${path}: [${v.impact}] ${v.id} — ${v.help} (${v.nodes.length}; e.g. ${v.nodes[0].target.join(" ")})`); await pc.close(); }
+if (violations.length) { console.error("ACCESSIBILITY VIOLATIONS:\n" + violations.join("\n")); await browser.close(); process.exit(1); }
+ok(`axe-core found no WCAG 2.1 A/AA violations on ${scanPages.length + 4} pages`);
 
 // 11 — isolation: a second company sees nothing of the first
 const ctx2 = await browser.newContext(); const p2 = await ctx2.newPage();

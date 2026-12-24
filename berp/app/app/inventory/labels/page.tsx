@@ -36,7 +36,7 @@ export default async function Labels({ searchParams }: { searchParams: Promise<{
         {labels.length > safe.length && <p role="alert" className="text-danger">Some labels were skipped because their text cannot be encoded.</p>}
         {safe.length > 0 && <p className="mb-2 text-sm text-muted">{safe.length} label(s). Use your browser's print dialog; margins "None", scale 100%.</p>}
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 print:grid-cols-3 print:gap-0" aria-label="Label sheet">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 print:grid-cols-3 print:gap-0" role="group" aria-label="Label sheet">
         {safe.map((l, i) => (
           <div key={i} className="break-inside-avoid border border-dashed border-line bg-white p-2 text-center print:border-0" style={{ minHeight: "3.2cm" }}>
             <p className="truncate text-xs font-semibold">{l.line1}</p>

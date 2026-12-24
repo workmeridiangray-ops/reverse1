@@ -37,6 +37,8 @@ integrations, payroll/attendance devices/recruitment, GST filing and e-invoicing
 additional languages and currencies, and the manufacturing / restaurant / school / healthcare /
 construction packages.
 
+See `docs/LAUNCH.md` (what you must supply) and `docs/OPERATIONS.md` (deploy, backups, incidents). A production `Dockerfile` is included.
+
 ## Run locally
 
 ```bash
@@ -52,7 +54,7 @@ npm run dev
 npm run typecheck
 npm run test:unit   # money/tax rules, CSV validation, billing and webhook signatures, SSRF guards, design-token contrast
 npm run test:db     # real PostgreSQL (no Docker): all migrations, then 66 tests
-npm run test:e2e    # real PostgreSQL + real PostgREST + the built app + headless Chromium (77 checks)
+npm run test:e2e    # real PostgreSQL + real PostgREST + the built app + headless Chromium (79 checks, including an axe-core WCAG 2.1 A/AA scan of 26 pages)
 ```
 
 `test:e2e` needs a PostgREST binary (`POSTGREST_BIN=/path/to/postgrest`, v12.x). Authentication is the

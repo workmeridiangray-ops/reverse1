@@ -7,7 +7,7 @@ The items below need accounts, keys or sign-off. Nothing here has been done for 
 1. Create a Supabase project (Mumbai for INR customers). `supabase link`, then `supabase db push` (migrations 0100–1400 in order).
 2. Auth → enable email confirmations, set Site URL / redirect URLs to the production domain, configure SMTP so verification mail leaves from your domain.
 3. Sign up yourself, then promote: `insert into public.platform_admins select id from auth.users where email='you@…';`
-4. Deploy `berp/` (Vercel / Render / Hostinger Node). Environment:
+4. Deploy `berp/` (the included Dockerfile, or Vercel / Render / Node host; see OPERATIONS.md). Environment:
    `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and **server-only** `SUPABASE_SERVICE_ROLE_KEY` (used only by the payment webhook, `/api/v1` and the delivery worker, which filter by tenant explicitly), and `CRON_SECRET` (any random string of 16+ characters).
 5. Turn on backups (PITR on a paid plan) and **test a restore** before onboarding customers.
 6. Run `npm run test:e2e` once against a staging Supabase-compatible stack, or do the sign-up → collected-payment walkthrough by hand on staging.

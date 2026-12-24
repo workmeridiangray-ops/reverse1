@@ -1,0 +1,10 @@
+node_modules
+.next
+.env*
+!.env.example
+supabase/.temp
+tests
+scripts
+docs
+*.md
+.git

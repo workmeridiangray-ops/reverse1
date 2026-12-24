@@ -9,7 +9,7 @@ DIR=$(mktemp -d); PGPORT=54330; API=54321; WEB=3200
 JWT_SECRET="e2e-only-secret-not-for-production-0123456789abcdef" # fixed so NEXT_PUBLIC keys baked into a build stay valid
 if [ "$(id -u)" = 0 ]; then chown postgres "$DIR"; RUN="runuser -u postgres --"; else RUN=""; fi
 PIDS=()
-cleanup() { pkill -f "next start -p $WEB" 2>/dev/null; pkill -f "next-server" 2>/dev/null; for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done; $RUN "$PGBIN/pg_ctl" -D "$DIR/data" stop -m immediate >/dev/null 2>&1 || true; rm -rf "$DIR"; }
+cleanup() { pkill -f ".next/standalone/server.js" 2>/dev/null; pkill -f "next-server" 2>/dev/null; for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done; $RUN "$PGBIN/pg_ctl" -D "$DIR/data" stop -m immediate >/dev/null 2>&1 || true; rm -rf "$DIR"; }
 trap cleanup EXIT
 $RUN "$PGBIN/initdb" -D "$DIR/data" -U postgres --auth=trust >/dev/null
 $RUN "$PGBIN/pg_ctl" -D "$DIR/data" -o "-p $PGPORT -k $DIR -c listen_addresses=127.0.0.1 -c fsync=off" -l "$DIR/log" -w start >/dev/null
@@ -26,7 +26,8 @@ export CRON_SECRET="e2e-cron-secret-0123456789"
 export NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:$API" NEXT_PUBLIC_SUPABASE_ANON_KEY="$(mkjwt anon)" SUPABASE_SERVICE_ROLE_KEY="$(mkjwt service_role)"
 sleep 2; curl -sf "http://127.0.0.1:$API/rest/v1/plans" -H "apikey: $NEXT_PUBLIC_SUPABASE_ANON_KEY" -H "authorization: Bearer $NEXT_PUBLIC_SUPABASE_ANON_KEY" >/dev/null || { echo "stack not up:"; curl -si "http://127.0.0.1:$API/rest/v1/plans" -H "authorization: Bearer $NEXT_PUBLIC_SUPABASE_ANON_KEY"; tail "$DIR/pgrst.log" "$DIR/stack.log"; exit 1; }
 npx next build >"$DIR/build.log" 2>&1 || { tail -30 "$DIR/build.log"; exit 1; }
-npx next start -p $WEB >"$DIR/web.log" 2>&1 &
+mkdir -p .next/standalone/.next && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ 2>/dev/null || true
+PORT=$WEB HOSTNAME=127.0.0.1 node .next/standalone/server.js >"$DIR/web.log" 2>&1 &
 PIDS+=($!)
 sleep 3
 E2E_BASE="http://127.0.0.1:$WEB" E2E_API="http://127.0.0.1:$API" E2E_ANON="$NEXT_PUBLIC_SUPABASE_ANON_KEY" E2E_OUT="${E2E_OUT:-$DIR}" node scripts/e2e/journey.mjs || { echo "--- web log"; tail -30 "$DIR/web.log"; exit 1; }
