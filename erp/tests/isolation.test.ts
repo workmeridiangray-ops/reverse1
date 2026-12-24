@@ -30,6 +30,11 @@ describe("tenant isolation (enforced by the database, not just app code)", () =>
     expect((await withSystem((db) => db.query("select * from journals"))).rowCount).toBe(0);
     expect((await withSystem((db) => db.query("select id from tenants"))).rowCount).toBeGreaterThan(0);
   });
+  it("read-only (support) transactions cannot write", async () => {
+    const a = await makeCompany("RO Co"); await seedCatalog(a);
+    expect((await withTenant(a.tenantId, (db) => db.query("select count(*) from customers"), { readOnly: true })).rows[0].count).toBe(1);
+    await expect(withTenant(a.tenantId, (db) => db.query("update customers set name='x'"), { readOnly: true })).rejects.toThrow(/read-only/);
+  });
   it("audit log is append-only for the application role", async () => {
     const a = await makeCompany("Audit Co");
     await withSystem((db) => db.query("insert into audit_log(tenant_id,action) values ($1,'t')", [a.tenantId]));

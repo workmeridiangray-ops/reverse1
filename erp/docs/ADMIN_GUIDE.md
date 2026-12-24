@@ -6,4 +6,4 @@
 
 **Platform staff.** `/platform`: suspend/restore companies (reason; ends sessions), extend trials, grant credit, publish plan versions (existing subscribers keep theirs), record refunds (issue the refund in Razorpay too), retry failed jobs, request time-limited read-only support access (the company owner approves in Settings → Data), publish announcements, handle demo requests, confirm company closure after the final export.
 
-**Support access.** Staff cannot read company records: the database refuses it in platform mode. Staff can *request* access and owners can approve (1–72 h), deny or revoke it, all audited — but the read-only viewer that would use an approved grant is **not built yet**, so today a grant is a recorded authorisation only.
+**Support access.** Staff cannot read company records: the database refuses it in platform mode. Staff can *request* access and owners can approve (1–72 h), deny or revoke it, all audited — and an approved grant unlocks a read-only summary page (`/platform/support/<company>`: recent orders, invoices, stock) for that staff member only, running in a read-only database transaction and written to the company's audit trail.
