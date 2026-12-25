@@ -1,10 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { asSystem, type Tx } from "./db";
 import { env } from "./env";
 import { enqueue, registerJob } from "./jobs";
 export interface Mail { to: string; subject: string; text: string; html?: string; tenantId?: string; template?: string }
 export async function queueEmail(tx: Tx, m: Mail) {
-  const row = await tx.one<{ id: string }>(`insert into email_outbox(to_email, subject, body_text, body_html, tenant_id, template) values ($1,$2,$3,$4,$5,$6) returning id`, [m.to, m.subject, m.text, m.html ?? null, m.tenantId ?? null, m.template ?? null]);
-  await enqueue(tx, "email.send", { id: row.id }, { dedupeKey: `email:${row.id}`, maxAttempts: 6 });
+  const id = randomUUID(); // generated here: tenant code may insert into the outbox but (by policy) not read it back with RETURNING
+  await tx.exec(`insert into email_outbox(id, to_email, subject, body_text, body_html, tenant_id, template) values ($1,$2,$3,$4,$5,$6,$7)`, [id, m.to, m.subject, m.text, m.html ?? null, m.tenantId ?? null, m.template ?? null]);
+  await enqueue(tx, "email.send", { id }, { dedupeKey: `email:${id}`, maxAttempts: 6, tenantId: m.tenantId });
 }
 async function deliver(id: string, tx: Tx) {
   const m = await tx.maybe<{ to_email: string; subject: string; body_text: string; body_html: string | null; status: string }>("select to_email, subject, body_text, body_html, status from email_outbox where id=$1", [id]);

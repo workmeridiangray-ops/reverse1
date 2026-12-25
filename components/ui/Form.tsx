@@ -2,12 +2,13 @@
 import { createContext, startTransition, useActionState, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { initialState, type FormState } from "@/lib/form-state";
 import { Alert } from "./Layout";
+import { flash } from "./Flash";
 const Ctx = createContext<{ fields: Record<string, string>; pending: boolean }>({ fields: {}, pending: false });
 export const useFormCtx = () => useContext(Ctx);
 type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
 /** Server-action form: field errors, per-render idempotency key, leave-page warning when dirty, optional local draft (`draftKey`). */
 export function ActionForm({ action, children, className = "", resetOnSuccess = false, draftKey }: { action: Action; children: ReactNode; className?: string; resetOnSuccess?: boolean; draftKey?: string }) {
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useActionState(async (p: FormState, f: FormData) => { const r = await action(p, f); if (r.ok && r.message) flash(r.message); return r; }, initialState); // announce here: the form itself may unmount after the page refreshes
   const ref = useRef<HTMLFormElement>(null); const [dirty, setDirty] = useState(false); const [restored, setRestored] = useState(false); const last = useRef<number | undefined>(undefined);
   const [key, setKey] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random())));
   const store = useCallback(() => { try { return window.localStorage; } catch { return null; } }, []);

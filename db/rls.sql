@@ -46,3 +46,9 @@ drop policy if exists inv_sys_read on invitations; create policy inv_sys_read on
 -- A user can read the role names of workspaces they belong to (workspace chooser), nothing else.
 drop policy if exists roles_member_read on roles;
 create policy roles_member_read on roles for select using (exists (select 1 from memberships m where m.role_id = roles.id and m.tenant_id = roles.tenant_id and m.user_id = app_user()));
+-- Tenant code may enqueue jobs / emails and record idempotency keys, but only for its own tenant. Reads and updates stay system-only.
+drop policy if exists jobs_tenant_insert on jobs; create policy jobs_tenant_insert on jobs for insert with check (tenant_id = app_tenant());
+drop policy if exists outbox_tenant_insert on email_outbox; create policy outbox_tenant_insert on email_outbox for insert with check (tenant_id = app_tenant());
+drop policy if exists idem_tenant_insert on idempotency_keys; create policy idem_tenant_insert on idempotency_keys for insert with check (key like app_tenant()::text || ':%');
+-- ON CONFLICT (dedupe_key) needs read visibility of the conflicting row; allow tenants to see only their own queued jobs (payloads carry ids, never secrets).
+drop policy if exists jobs_tenant_read on jobs; create policy jobs_tenant_read on jobs for select using (tenant_id = app_tenant());

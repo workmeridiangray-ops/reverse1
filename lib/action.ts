@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getAuth, type TenantAuth, type Auth } from "./auth/session";
@@ -37,7 +38,7 @@ export function tenantAction<S extends z.ZodTypeAny>(opts: { perm?: Perm[]; sche
       });
       if (res.duplicate) return { ok: true, message: "This was already submitted; no duplicate was created.", nonce: Date.now() };
       target = res.out?.redirect;
-      if (!target) return { ok: true, message: res.out?.message ?? "Saved.", nonce: Date.now() };
+      if (!target) { revalidatePath("/app", "layout"); return { ok: true, message: res.out?.message ?? "Saved.", nonce: Date.now() }; }
     } catch (e) { if (isRedirect(e)) throw e; const f = friendly(e); return { error: f.message, fields: f.fields, nonce: Date.now() }; }
     redirect(target);
   };
@@ -55,7 +56,7 @@ export function platformAction<S extends z.ZodTypeAny>(opts: { roles?: Array<"ow
         return { duplicate: false, out: await opts.handler({ a, tx, input: parsed.data, fd }) } as const;
       });
       if (res.duplicate) return { ok: true, message: "Already processed.", nonce: Date.now() };
-      target = res.out?.redirect; if (!target) return { ok: true, message: res.out?.message ?? "Saved.", nonce: Date.now() };
+      target = res.out?.redirect; if (!target) { revalidatePath("/admin", "layout"); return { ok: true, message: res.out?.message ?? "Saved.", nonce: Date.now() }; }
     } catch (e) { if (isRedirect(e)) throw e; const f = friendly(e); return { error: f.message, fields: f.fields, nonce: Date.now() }; }
     redirect(target);
   };

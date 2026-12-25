@@ -12,7 +12,7 @@ export function friendly(e: unknown): { message: string; fields?: Record<string,
     case PG.fk: return { message: "This record is still referenced by other records, or refers to something that does not exist.", code: "reference" };
     case PG.exclusion: return { message: "That clashes with an existing booking (same room, teacher or section at an overlapping time).", code: "clash" };
     case PG.check: return { message: "One of the values is outside the allowed range.", code: "invalid" };
-    case PG.forbidden: return { message: err.message?.includes("locked") ? "These marks are locked after publication. Use a revaluation instead." : "That change is not allowed.", code: "forbidden" };
+    case PG.forbidden: console.warn("[forbidden]", err.message); return { message: err.message?.includes("locked") ? "These marks are locked after publication. Use a revaluation instead." : "That change is not allowed.", code: "forbidden" };
     case PG.serialization: case PG.deadlock: return { message: "Another change happened at the same time. Please try again.", code: "retry" };
   }
   console.error("[unhandled]", e);

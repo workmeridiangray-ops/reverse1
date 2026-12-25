@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link"; import { usePathname } from "next/navigation"; import { useState, type ReactNode } from "react"; import { Logo } from "./Logo";
+import { FlashHost } from "@/components/ui/Flash";
 export interface ShellNav { href: string; label: string }
 export function AppShell({ nav, workspace, role, userName, unread, banner, signOut, children, switchable }: { nav: ShellNav[]; workspace: string; role: string; userName: string; unread: number; banner?: ReactNode; signOut: ReactNode; children: ReactNode; switchable: boolean }) {
   const [open, setOpen] = useState(false); const path = usePathname();
@@ -14,5 +15,5 @@ export function AppShell({ nav, workspace, role, userName, unread, banner, signO
       <Link href="/app/notifications" className="relative inline-flex min-h-touch items-center justify-center rounded border border-line px-3 text-sm font-semibold no-underline" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>🔔{unread ? <span className="ml-1 rounded-pill bg-danger-fg px-1.5 text-caption font-bold text-white">{unread > 99 ? "99+" : unread}</span> : null}</Link>
       {switchable ? <Link href="/workspaces" className="hidden min-h-touch items-center rounded border border-line px-3 text-sm font-semibold no-underline sm:inline-flex">Switch</Link> : null}
       <Link href="/account/security" className="hidden min-h-touch items-center rounded border border-line px-3 text-sm font-semibold no-underline sm:inline-flex">Account</Link>{signOut}</div>{banner}</header>
-      <main id="main" className="mx-auto max-w-page px-4 py-6 sm:px-6">{children}</main></div></div>);
+      <main id="main" className="mx-auto max-w-page px-4 py-6 sm:px-6">{children}</main><FlashHost /></div></div>);
 }
