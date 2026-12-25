@@ -1,0 +1,13 @@
+import { notFound } from "next/navigation"; import { ResourceForm } from "@/components/resource/ResourceForm"; import { Button } from "@/components/ui/Button"; import { ConfirmSubmit } from "@/components/ui/ConfirmButton"; import { ActionForm } from "@/components/ui/Form"; import { Card, PageHeader } from "@/components/ui/Layout";
+import { dbCtx, requireTenant } from "@/lib/auth/session"; import { run } from "@/lib/db"; import { refOptions } from "@/lib/resource-ops"; import { deleteResource, toggleResource } from "@/lib/resource-actions"; import { RESOURCE_BY_KEY } from "@/lib/resources";
+export const dynamic = "force-dynamic";
+export default async function EditResource({ params }: { params: Promise<{ res: string; id: string }> }) {
+  const { res: key, id } = await params; const res = RESOURCE_BY_KEY[key]; if (!res || !/^[0-9a-f-]{36}$/.test(id)) notFound(); const a = await requireTenant(...res.read);
+  const d = await run(dbCtx(a), async (tx) => { const row = await tx.maybe<Record<string, unknown>>(`select * from ${res.table} where id=$1`, [id]); if (!row) return null; return { row, refs: Object.fromEntries(await Promise.all(res.fields.filter((f) => f.type === "ref").map(async (f) => [f.name, await refOptions(tx, f)] as const))) }; });
+  if (!d) notFound();
+  const canWrite = res.write.some((p) => a.membership.permissions.includes(p)) && a.workspace.mode === "ok"; const why = !canWrite ? "You can view this record but not change it." : res.editable?.(d.row) ?? null; const first = res.fields.find((f) => f.list) ?? res.fields[0]!;
+  return (<><PageHeader title={String(d.row[first.name] ?? res.title)} back={{ href: `/app/r/${res.key}`, label: res.plural }} eyebrow={res.title} /><Card><ResourceForm res={res} row={d.row} refs={d.refs} readOnlyReason={why} /></Card>
+    {canWrite ? <Card title="Other actions" className="mt-5"><div className="flex flex-wrap gap-3">
+      {res.archive ? <ActionForm action={toggleResource}><input type="hidden" name="_res" value={res.key} /><input type="hidden" name="_id" value={id} /><input type="hidden" name="to" value={d.row[res.archive] ? "false" : "true"} /><Button type="submit" variant="secondary">{d.row[res.archive] ? "Deactivate" : "Reactivate"}</Button></ActionForm> : null}
+      <ActionForm action={deleteResource}><input type="hidden" name="_res" value={res.key} /><input type="hidden" name="_id" value={id} /><ConfirmSubmit title={`Delete this ${res.title.toLowerCase()}?`} body="This cannot be undone. If other records depend on it the deletion is refused — deactivate it instead." confirmLabel="Delete">Delete</ConfirmSubmit></ActionForm></div></Card> : null}</>);
+}
