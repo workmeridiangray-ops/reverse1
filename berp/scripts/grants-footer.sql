@@ -9,3 +9,6 @@ grant execute on function public.apply_provider_event(text,text,uuid,text,text,t
 revoke execute on all functions in schema app from public, anon, authenticated;
 grant execute on function app.tenant_id(), app.role(), app.has_role(public.app_role[]), app.is_platform_admin() to authenticated;
 grant execute on function public.invitation_info(text) to anon;
+grant execute on function public.submit_lead(text,text,text,text,text) to anon;
+revoke execute on function public.claim_notification_emails(int), public.record_email_result(uuid,boolean) from authenticated;
+grant execute on function public.claim_notification_emails(int), public.record_email_result(uuid,boolean) to service_role;
