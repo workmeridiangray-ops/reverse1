@@ -86,20 +86,20 @@ export const updateProfileAction = pubAction(async (fd) => {
 });
 export const startTotpAction = pubAction(async () => {
   const a = await getAuth(); if (!a || "expired" in a) throw new UserError("Sign in again.");
-  await plat("update users set totp_secret=$2, totp_enabled=false where id=$1", [a.user.id, newTotpSecret()]); return "Scan or enter the secret below, then confirm with a code.";
+  await plat("update users set totp_secret=$2, totp_enabled=false where id=$1", [a.user.id, newTotpSecret()]); return { redirect: "/app/profile?tfa=started" };
 });
 export const confirmTotpAction = pubAction(async (fd) => {
   const a = await getAuth(); if (!a || "expired" in a) throw new UserError("Sign in again.");
   const u = (await plat("select totp_secret from users where id=$1", [a.user.id])).rows[0];
   if (!u?.totp_secret || !totpValid(u.totp_secret, str(fd, "code"))) throw new UserError("That code is incorrect. Check your authenticator’s clock and try again.");
   await plat("update users set totp_enabled=true where id=$1", [a.user.id]); await plat("update sessions set mfa_ok=true where id=$1", [a.session.id]);
-  await auditPlat({ userId: a.user.id }, "account.2fa_enabled"); return "Two-factor authentication is on.";
+  await auditPlat({ userId: a.user.id }, "account.2fa_enabled"); return { redirect: "/app/profile?tfa=on" };
 });
 export const disableTotpAction = pubAction(async (fd) => {
   const a = await getAuth(); if (!a || "expired" in a) throw new UserError("Sign in again.");
   const u = (await plat("select totp_secret from users where id=$1", [a.user.id])).rows[0];
   if (!u?.totp_secret || !totpValid(u.totp_secret, str(fd, "code"))) throw new UserError("Enter a current code to turn off two-factor authentication.");
-  await plat("update users set totp_enabled=false, totp_secret=null where id=$1", [a.user.id]); await auditPlat({ userId: a.user.id }, "account.2fa_disabled"); return "Two-factor authentication is off.";
+  await plat("update users set totp_enabled=false, totp_secret=null where id=$1", [a.user.id]); await auditPlat({ userId: a.user.id }, "account.2fa_disabled"); return { redirect: "/app/profile?tfa=off" };
 });
 export async function revokeSessionAction(fd: FormData) {
   const a = await getAuth(); if (!a || "expired" in a) redirect("/login");

@@ -29,7 +29,7 @@ const tok = await mailTo(emailA, /token=([\w-]+)/); await pa.goto(base + "/verif
 await pa.goto(base + "/app/onboarding"); pa.once("dialog", (d) => d.accept()); await pa.click('button:has-text("Load sample data")');
 ok("sample data loaded + demo flagged", await pa.locator("text=Sample data loaded. It is demo data").waitFor({ timeout: 8000 }).then(() => true, () => false));
 // ---- every owner page renders ----
-const ownerPages = ["/app", "/app/onboarding", "/app/items", "/app/partners", "/app/setup", "/app/boms", "/app/changes", "/app/sales", "/app/sales/new", "/app/forecasts", "/app/planning", "/app/schedule", "/app/purchasing", "/app/purchasing/new", "/app/subcontract", "/app/inventory", "/app/trace", "/app/production", "/app/shopfloor", "/app/maintenance", "/app/quality", "/app/shipping", "/app/costing", "/app/reports", "/app/settings", "/app/settings/billing", "/app/audit", "/app/support", "/app/profile", "/app/notifications", "/app/search?q=pump", "/app/purchasing/requests", "/app/quality/plans", "/app/inventory/counts", "/app/labels", "/app/labels?type=batches", "/workspaces"];
+const ownerPages = ["/app", "/app/onboarding", "/app/items", "/app/partners", "/app/setup", "/app/boms", "/app/changes", "/app/sales", "/app/sales/new", "/app/forecasts", "/app/planning", "/app/schedule", "/app/purchasing", "/app/purchasing/new", "/app/subcontract", "/app/inventory", "/app/trace", "/app/production", "/app/shopfloor", "/app/maintenance", "/app/quality", "/app/shipping", "/app/costing", "/app/reports", "/app/settings", "/app/settings/billing", "/app/audit", "/app/support", "/app/profile", "/app/notifications", "/app/search?q=pump", "/app/purchasing/requests", "/app/schedule", "/app/quality/plans", "/app/inventory/counts", "/app/labels", "/app/labels?type=batches", "/workspaces"];
 for (const p of ownerPages) { const r = await pa.goto(base + p); const bad = await pa.locator("text=Something went wrong").count(); ok(`owner page ${p}`, r.status() === 200 && !bad, `status ${r.status()}`); }
 // ---- journey: order -> confirm -> MRP -> release ----
 await pa.goto(base + "/app/sales/new");
@@ -65,6 +65,14 @@ await pc.goto(base + "/app/items"); ok("customer cannot open internal screens", 
 await pa.goto(base + "/app/search?q=SAMPLE-PUMP"); ok("exact code (scanner) opens the item", /\/app\/items\//.test(pa.url()));
 for (const k of ["items", "movements", "sales-orders", "purchase-orders", "work-orders", "job-costs", "audit", "stock"]) { const r = await pa.request.get(base + "/api/export/" + k); ok(`export ${k} csv`, r.status() === 200 && (r.headers()["content-type"] || "").includes("text/csv")); }
 await pa.goto(base + "/app/settings"); ok("export & closure panel shown to owner", await pa.locator("text=Export & closure").waitFor({ timeout: 5000 }).then(() => true, () => false));
+// ---- saved views, preview drawer, draft restore, QR ----
+await pa.goto(base + "/app/items?q=SAMPLE"); await pa.locator("summary:has-text('Save current filters')").click(); await pa.fill('details [name=name]', "Sample items"); await pa.locator('details button:has-text("Save")').click();
+await pa.waitForTimeout(1200); await pa.goto(base + "/app/items"); ok("saved view appears and links back to the filters", (await pa.locator("a:has-text('Sample items')").getAttribute("href")) === "/app/items?q=SAMPLE");
+await pa.goto(base + "/app/sales"); await pa.locator("button:has-text('Preview')").first().click(); ok("preview drawer shows record facts without leaving the list", await pa.locator("[role=dialog] >> text=Open full record").waitFor({ timeout: 6000 }).then(() => true, () => false) && pa.url().endsWith("/app/sales")); await pa.keyboard.press("Escape");
+await pa.goto(base + "/app/purchasing/requests"); await pa.fill('[name=qty]', "42"); await pa.fill('[name=reason]', "half typed"); await pa.reload();
+ok("unsaved form draft is restored after reload", (await pa.inputValue('[name=qty]')) === "42" && await pa.locator("text=Unsaved draft restored").waitFor({ timeout: 4000 }).then(() => true, () => false));
+await pa.goto(base + "/app/profile"); await pa.click('button:has-text("Set up two-factor")'); ok("2FA setup shows a QR code", await pa.locator("img[alt*='QR code']").waitFor({ timeout: 6000 }).then(() => true, () => false));
+await pa.goto(base + "/app/schedule"); ok("capacity calendar rendered", await pa.locator("text=Capacity calendar").waitFor({ timeout: 5000 }).then(() => true, () => false));
 // ---- cross-company isolation ----
 const itemId = (await db.query("select i.id from items i join companies c on c.id=i.company_id where c.name=$1 limit 1", ["Acme Pumps " + stamp])).rows[0].id;
 const B = await newCtx(); const pb = await B.newPage(); await signup(pb, "Bob B", `bob${stamp}@other.test`, "Other Works " + stamp);
@@ -80,7 +88,7 @@ await pa.click('button:has-text("Simulate failed payment")'); await pa.waitForUR
 await pa.click('a:has-text("Retry")'); await pa.click('button:has-text("Simulate successful payment")'); await pa.waitForURL(/paid=1/); ok("successful payment activates plan", await pa.locator("text=Payment received").waitFor({ timeout: 6000 }).then(() => true, () => false));
 // ---- platform admin ----
 const S = await newCtx(); const ps = await S.newPage(); await ps.goto(base + "/login"); await ps.fill('[name=email]', "ops@forgeline.test"); await ps.fill('[name=password]', "platform-owner-pass-1"); await ps.click('button:has-text("Sign in")'); await ps.waitForURL(/workspaces|app|admin/); 
-for (const p of ["/admin", "/admin/businesses", "/admin/billing", "/admin/operations", "/admin/support", "/admin/audit", "/admin/staff"]) { const r = await ps.goto(base + p); ok(`admin page ${p}`, r.status() === 200 && !(await ps.locator("text=Something went wrong").count())); }
+for (const p of ["/admin", "/admin/businesses", "/admin/billing", "/admin/operations", "/admin/incidents", "/admin/support", "/admin/audit", "/admin/staff"]) { const r = await ps.goto(base + p); ok(`admin page ${p}`, r.status() === 200 && !(await ps.locator("text=Something went wrong").count())); }
 await ps.goto(base + "/admin/businesses"); ok("admin sees businesses but no tenant records", (await ps.locator("body").innerText()).includes("Acme Pumps") && !(await ps.locator("body").innerText()).includes("SAMPLE-PUMP"));
 const ra = await pa.goto(base + "/admin"); ok("tenant owner cannot open platform admin", pa.url().includes("/denied") || ra.status() === 404);
 // ---- mobile layout ----

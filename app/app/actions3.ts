@@ -26,3 +26,18 @@ export const saveCountLines = action("inv.post", async ({ fd, c }) => {
 });
 export const postCountAction = action("inv.adjust", async ({ fd, ctx, c }) => { const r = await x.postCount(c, ctx, need(fd, "sheet", "Sheet"), str(fd, "reason")); return `Posted: ${r.adjusted} of ${r.lines} lines needed an adjustment.`; });
 export const closureAction = action("settings", async ({ fd, ctx, c }) => { await x.requestClosure(c, ctx, str(fd, "reason")); return "Closure requested. Download your exports now; our team will contact you to confirm."; });
+import * as proc from "@/lib/server/svc/procurement";
+import { plat } from "@/lib/server/db";
+export const saveViewAction = action(null, async ({ fd, ctx, c }) => {
+  const name = need(fd, "name", "View name"); if (name.length > 60) throw new UserError("Name is too long.");
+  const page = need(fd, "page", "Page"); if (!/^\/app\/[a-z\/-]+$/.test(page)) throw new UserError("Invalid page.");
+  await c.query("insert into saved_views(id,company_id,user_id,page,name,query) values (gen_random_uuid(),$1,$2,$3,$4,$5)", [ctx.companyId, ctx.userId, page, name, str(fd, "query").slice(0, 500)]); return "View saved.";
+});
+export const deleteViewAction = action(null, async ({ fd, ctx, c }) => { await c.query("delete from saved_views where id=$1 and user_id=$2", [need(fd, "id", "View"), ctx.userId]); return "Removed."; });
+/** Bulk approval still applies maker-checker per order: your own and already-decided orders are skipped with the reason shown. */
+export const bulkApprovePO = action("proc.approve", async ({ fd, ctx, c }) => {
+  const ids = fd.getAll("po").map(String); if (!ids.length) throw new UserError("Tick at least one purchase order.");
+  let ok = 0; const skipped: string[] = [];
+  for (const id of ids) { try { await c.query("savepoint s"); await proc.decidePO(c, ctx, id, true, ""); await c.query("release savepoint s"); ok++; } catch (e: any) { await c.query("rollback to savepoint s"); skipped.push(e.message); } }
+  return `${ok} approved.` + (skipped.length ? ` ${skipped.length} skipped: ${[...new Set(skipped)].join("; ")}` : "");
+});
