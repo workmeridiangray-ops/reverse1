@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Logo } from "@/components/shell/Logo";
 import { buttonClass } from "@/components/ui/Button";
 import { getAuth } from "@/lib/auth/session";
-const NAV = [["/features", "Features"], ["/pricing", "Pricing"], ["/demo", "Request a demo"], ["/contact", "Contact"]] as const;
+const NAV = [["/features", "Features"], ["/solutions", "Solutions"], ["/pricing", "Pricing"], ["/add-ons", "Add-ons"], ["/help", "Help"], ["/updates", "Updates"], ["/demo", "Request a demo"], ["/contact", "Contact"]] as const;
 export default async function SiteLayout({ children }: { children: ReactNode }) {
   const a = await getAuth();
   return (<div className="flex min-h-screen flex-col">

@@ -3,7 +3,7 @@ import { asSystem, pool } from "@/lib/db";
 import { createInvoice, runRenewals, settlePlatformEvent } from "@/lib/billing";
 import { createTenant } from "@/lib/tenants";
 
-let T = "", SUB = "";
+let T = "", SUB = ""; const U = String(Date.now());
 const one = <R extends object>(sql: string) => asSystem((tx) => tx.one<R>(sql.replace(/\{T\}/g, `'${T}'`)));
 beforeAll(async () => {
   await asSystem(async (tx) => {
@@ -37,9 +37,9 @@ describe("subscription lifecycle", () => {
   it("a late successful payment restores access: subscription active with a fresh period, workspace active again", async () => {
     await asSystem(async (tx) => {
       const inv = await tx.one<{ id: string; total_minor: number }>("select id, total_minor::float from platform_invoices where tenant_id=$1", [T]);
-      await tx.exec("insert into platform_payments(tenant_id, invoice_id, provider, provider_order_id, amount_minor, status) values ($1,$2,'test','order_renew_1',$3,'created')", [T, inv.id, inv.total_minor]);
-      expect(await settlePlatformEvent(tx, "test", { eventId: "evt_renew_1", type: "payment.succeeded", orderId: "order_renew_1", paymentId: "pay_renew_1", amountMinor: inv.total_minor })).toBe("processed");
-      expect(await settlePlatformEvent(tx, "test", { eventId: "evt_renew_1", type: "payment.succeeded", orderId: "order_renew_1", paymentId: "pay_renew_1", amountMinor: inv.total_minor })).toBe("duplicate");
+      await tx.exec("insert into platform_payments(tenant_id, invoice_id, provider, provider_order_id, amount_minor, status) values ($1,$2,'test',$4,$3,'created')", [T, inv.id, inv.total_minor, `order_renew_${U}`]);
+      expect(await settlePlatformEvent(tx, "test", { eventId: `evt_renew_${U}`, type: "payment.succeeded", orderId: `order_renew_${U}`, paymentId: `pay_renew_${U}`, amountMinor: inv.total_minor })).toBe("processed");
+      expect(await settlePlatformEvent(tx, "test", { eventId: `evt_renew_${U}`, type: "payment.succeeded", orderId: `order_renew_${U}`, paymentId: `pay_renew_${U}`, amountMinor: inv.total_minor })).toBe("duplicate");
     });
     const s = await one<{ status: string; ok: boolean }>("select status, current_period_end > now() + interval '27 days' as ok from subscriptions where tenant_id={T}");
     expect(s).toEqual({ status: "active", ok: true });

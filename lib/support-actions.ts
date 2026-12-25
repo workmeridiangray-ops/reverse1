@@ -1,0 +1,7 @@
+"use server";
+import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors";
+/** The institution decides. Approval grants a short, read-only diagnostic window (default 4 hours, max 24) and can be revoked at any time. */
+export const decideSupportAccess = tenantAction({ perm: ["support.approve"], schema: z.object({ id: zs.uuid, decision: z.enum(["approved", "denied"]), hours: z.coerce.number().int().min(1).max(24).default(4) }), handler: async ({ tx, input, a, audit }) => {
+  const n = await tx.exec("update support_access set status=$2, approved_by=$3, expires_at = case when $2='approved' then now() + ($4 || ' hours')::interval else null end where id=$1 and status='requested'", [input.id, input.decision, a.user.id, String(input.hours)]); if (!n) throw new UserError("This request has already been decided.");
+  await audit(`support.${input.decision}`, "support_access", input.id, { hours: input.hours }); return { message: input.decision === "approved" ? `Approved for ${input.hours} hour(s), read-only.` : "Request denied." }; } });
+export const revokeSupportAccess = tenantAction({ perm: ["support.approve"], schema: z.object({ id: zs.uuid }), handler: async ({ tx, input, audit }) => { await tx.exec("update support_access set status='revoked', expires_at=now() where id=$1 and status='approved'", [input.id]); await audit("support.revoked", "support_access", input.id); return { message: "Access revoked immediately." }; } });

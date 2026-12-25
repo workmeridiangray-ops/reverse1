@@ -1,0 +1,40 @@
+-- Exams (invigilation, incidents), clearance, learning, campus registers, placements, progression.
+create table invigilation (tenant_id uuid not null references tenants(id), exam_id uuid not null, membership_id uuid not null, primary key (exam_id, membership_id),
+  foreign key (exam_id, tenant_id) references exams(id, tenant_id), foreign key (membership_id, tenant_id) references memberships(id, tenant_id));
+create table exam_incidents (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), exam_id uuid not null, student_id uuid, kind text not null, details text not null,
+  reported_by uuid references users(id), created_at timestamptz not null default now(), foreign key (exam_id, tenant_id) references exams(id, tenant_id), foreign key (student_id, tenant_id) references students(id, tenant_id));
+create table clearances (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), student_id uuid not null, purpose text not null check (purpose in ('exam','graduation','withdrawal','transfer')),
+  status text not null check (status in ('cleared','blocked')), dues_minor bigint not null default 0, note text, decided_by uuid references users(id), created_at timestamptz not null default now(), foreign key (student_id, tenant_id) references students(id, tenant_id));
+create table assignments (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), section_id uuid not null, title text not null, instructions text, due_at timestamptz not null, max_marks numeric(6,2) not null default 10,
+  allow_late boolean not null default false, allow_resubmit boolean not null default false, rubric jsonb not null default '[]', status text not null default 'draft' check (status in ('draft','published','closed')), grades_released boolean not null default false,
+  created_by uuid references users(id), created_at timestamptz not null default now(), updated_at timestamptz not null default now(), version int not null default 1, unique (id, tenant_id), foreign key (section_id, tenant_id) references sections(id, tenant_id));
+create table submissions (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), assignment_id uuid not null, student_id uuid not null, file_id uuid, text_answer text, attempt int not null default 1, late boolean not null default false,
+  submitted_at timestamptz not null default now(), rubric_scores jsonb, score numeric(6,2), feedback text, graded_by uuid references users(id), unique (id, tenant_id), unique (assignment_id, student_id, attempt),
+  foreign key (assignment_id, tenant_id) references assignments(id, tenant_id), foreign key (student_id, tenant_id) references students(id, tenant_id), foreign key (file_id, tenant_id) references files(id, tenant_id));
+create table course_resources (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), section_id uuid not null, title text not null, file_id uuid, url text, created_by uuid references users(id), created_at timestamptz not null default now(),
+  foreign key (section_id, tenant_id) references sections(id, tenant_id), foreign key (file_id, tenant_id) references files(id, tenant_id));
+create table library_loans (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), item_id uuid not null, student_id uuid not null, issued_on date not null default current_date, due_on date not null, returned_on date,
+  fine_minor bigint not null default 0, fine_paid boolean not null default false, foreign key (item_id, tenant_id) references library_items(id, tenant_id), foreign key (student_id, tenant_id) references students(id, tenant_id));
+create index library_loans_open on library_loans(tenant_id, student_id) where returned_on is null;
+create table hostel_allocations (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), room_id uuid not null, student_id uuid not null,
+  status text not null default 'requested' check (status in ('requested','approved','rejected','vacated')), decided_by uuid references users(id), decision_reason text, from_date date, to_date date, created_at timestamptz not null default now(),
+  foreign key (room_id, tenant_id) references hostel_rooms(id, tenant_id), foreign key (student_id, tenant_id) references students(id, tenant_id));
+create unique index hostel_one_active on hostel_allocations(student_id) where status in ('requested','approved');
+create table hostel_maintenance (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), room_id uuid not null, issue text not null, status text not null default 'open' check (status in ('open','in_progress','resolved')),
+  created_at timestamptz not null default now(), foreign key (room_id, tenant_id) references hostel_rooms(id, tenant_id));
+create table transport_routes (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), name text not null, vehicle text, capacity int not null default 40 check (capacity > 0), stops text, monthly_fee_minor bigint not null default 0,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), version int not null default 1, unique (id, tenant_id), unique (tenant_id, name));
+create table transport_assignments (tenant_id uuid not null references tenants(id), route_id uuid not null, student_id uuid not null, created_at timestamptz not null default now(), primary key (route_id, student_id),
+  foreign key (route_id, tenant_id) references transport_routes(id, tenant_id), foreign key (student_id, tenant_id) references students(id, tenant_id));
+create table placement_companies (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), name text not null, contact_name text, contact_email citext, sector text,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), version int not null default 1, unique (id, tenant_id), unique (tenant_id, name));
+create table placement_opportunities (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), company_id uuid not null, title text not null, package_lpa numeric(6,2), min_cgpa numeric(4,2) not null default 0, deadline date not null,
+  status text not null default 'open' check (status in ('draft','open','closed')), created_at timestamptz not null default now(), updated_at timestamptz not null default now(), version int not null default 1, unique (id, tenant_id),
+  foreign key (company_id, tenant_id) references placement_companies(id, tenant_id));
+create table placement_applications (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), opportunity_id uuid not null, student_id uuid not null,
+  status text not null default 'applied' check (status in ('applied','shortlisted','selected','rejected','withdrawn')), created_at timestamptz not null default now(), updated_at timestamptz not null default now(), version int not null default 1,
+  unique (opportunity_id, student_id), foreign key (opportunity_id, tenant_id) references placement_opportunities(id, tenant_id), foreign key (student_id, tenant_id) references students(id, tenant_id));
+create table progression_decisions (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), student_id uuid not null, term_id uuid not null,
+  decision text not null check (decision in ('promote','hold','repeat_term','detain')), reason text, decided_by uuid references users(id), created_at timestamptz not null default now(), unique (student_id, term_id),
+  foreign key (student_id, tenant_id) references students(id, tenant_id), foreign key (term_id, tenant_id) references terms(id, tenant_id));
+create table import_row_errors (tenant_id uuid not null references tenants(id), job_id uuid not null, row_no int not null, message text not null, primary key (job_id, row_no), foreign key (job_id, tenant_id) references import_jobs(id, tenant_id));

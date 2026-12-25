@@ -190,3 +190,14 @@ export async function disableTotp(_: FormState, fd: FormData): Promise<FormState
     await run({ userId: a.user.id }, async (tx) => { const u = await tx.one<{ password_hash: string }>("select password_hash from users where id=$1", [a.user.id]); if (!(await verifyPassword(current, u.password_hash))) throw new UserError("Your password is incorrect.", { current: "Incorrect." }); await tx.exec("update users set totp_enabled=false, totp_secret=null, recovery_codes='{}' where id=$1", [a.user.id]); });
     return { ok: true, message: "Two-factor authentication is off.", nonce: now() }; } catch (e) { return fail(e); }
 }
+export async function updateProfile(_: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const a = await needUser(); const i = parse(z.object({ full_name: z.string().trim().min(2, "Enter your name.").max(120), phone: z.string().trim().max(20).regex(/^[0-9+() -]*$/, "Use digits, spaces, + and - only.").optional() }), fd);
+    await run({ userId: a.user.id }, (tx) => tx.exec("update users set full_name=$2, phone=$3, notify_email=$4 where id=$1", [a.user.id, i.full_name, i.phone || null, fd.get("notify_email") === "1"]));
+    return { ok: true, message: "Profile saved.", nonce: now() };
+  } catch (e) { return fail(e); }
+}
+export async function revokeSession(fd: FormData) {
+  const a = await getAuth(); if (!a) redirect("/login"); const id = String(fd.get("id") ?? ""); if (!/^[0-9a-f-]{36}$/.test(id) || id === a.sessionId) redirect("/account/profile");
+  await asSystem((tx) => tx.exec("update sessions set revoked_at=now(), revoked_reason='revoked by user' where id=$1 and user_id=$2 and revoked_at is null", [id, a.user.id])); redirect("/account/profile");
+}

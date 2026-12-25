@@ -1,7 +1,7 @@
 do $$ declare t record; begin
   for t in select c.table_name from information_schema.columns c join information_schema.tables tb on tb.table_schema=c.table_schema and tb.table_name=c.table_name
     where c.table_schema='public' and c.column_name='tenant_id' and tb.table_type='BASE TABLE'
-      and c.table_name not in ('memberships','subscriptions','platform_invoices','platform_payments','support_access','platform_audit','jobs','email_outbox')
+      and c.table_name not in ('memberships','subscriptions','platform_invoices','platform_payments','support_access','platform_audit','jobs','email_outbox','platform_incidents','platform_credits')
   loop
     execute format('alter table %I enable row level security', t.table_name);
     execute format('alter table %I force row level security', t.table_name);
@@ -17,7 +17,7 @@ drop policy if exists t_read on tenants; drop policy if exists t_write on tenant
 create policy t_read on tenants for select using (id = app_tenant() or app_platform() or app_system() or exists (select 1 from memberships m where m.tenant_id = tenants.id and m.user_id = app_user()));
 create policy t_write on tenants for all using (id = app_tenant() or app_platform() or app_system()) with check (id = app_tenant() or app_platform() or app_system());
 do $$ declare t text; begin
-  foreach t in array array['subscriptions','platform_invoices','platform_payments','support_access'] loop
+  foreach t in array array['subscriptions','platform_invoices','platform_payments','support_access','platform_credits'] loop
     execute format('alter table %I enable row level security', t); execute format('alter table %I force row level security', t);
     execute format('drop policy if exists tenant_isolation on %I', t);
     execute format('create policy tenant_isolation on %I using (tenant_id = app_tenant() or app_platform() or app_system()) with check (tenant_id = app_tenant() or app_platform() or app_system())', t);
@@ -27,7 +27,7 @@ drop policy if exists u_read on users; drop policy if exists u_write on users;
 create policy u_read on users for select using (id = app_user() or app_platform() or app_system() or exists (select 1 from memberships m where m.user_id = users.id and m.tenant_id = app_tenant()));
 create policy u_write on users for all using (id = app_user() or app_system() or app_platform()) with check (id = app_user() or app_system() or app_platform());
 do $$ declare t text; begin
-  foreach t in array array['sessions','user_tokens','jobs','email_outbox','idempotency_keys','rate_limits','webhook_events','leads','platform_audit'] loop
+  foreach t in array array['sessions','user_tokens','jobs','email_outbox','idempotency_keys','rate_limits','webhook_events','leads','platform_audit','platform_incidents'] loop
     execute format('alter table %I enable row level security', t); execute format('alter table %I force row level security', t);
     execute format('drop policy if exists sys_only on %I', t);
     execute format('create policy sys_only on %I using (app_system() or app_platform()) with check (app_system() or app_platform())', t);
