@@ -199,3 +199,26 @@ export async function rescheduleOp(c: Db, x: Ctx, opId: string, start: string, e
   await audit(c, actor(x), "op.reschedule", "wo_operation", opId, { start, end }, reason);
   await notifyPerm(x.companyId, "shop.operate", "Operation rescheduled", "/app/schedule", `${start} → ${end}: ${reason}`, x.userId);
 }
+
+/** Assign a machine to an operation; refuses overlapping bookings on the same machine and machines of another work centre. */
+export async function allocateMachine(c: Db, x: Ctx, opId: string, machineId: string | null) {
+  const op = (await c.query("select o.* from wo_operations o where o.id=$1 for update", [opId])).rows[0];
+  if (!op) throw new UserError("Operation not found.", "notfound");
+  if (op.status === "done") throw new UserError("This operation is finished.", "conflict");
+  if (machineId) {
+    const m = (await c.query("select work_centre_id, code from machines where id=$1", [machineId])).rows[0];
+    if (!m) throw new UserError("Machine not found.", "notfound");
+    if (m.work_centre_id !== op.work_centre_id) throw new UserError("That machine belongs to a different work centre.");
+    const clash = await c.query("select j.number from wo_operations o join work_orders j on j.id=o.work_order_id where o.machine_id=$1 and o.id<>$2 and o.status<>'done' and o.planned_start <= $4 and o.planned_end >= $3 limit 1", [machineId, opId, op.planned_start, op.planned_end]);
+    if (clash.rowCount) throw new UserError(`Machine ${m.code} is already booked by ${clash.rows[0].number} on overlapping dates.`, "conflict");
+  }
+  await c.query("update wo_operations set machine_id=$2 where id=$1", [opId, machineId]);
+  await audit(c, actor(x), "op.allocate_machine", "wo_operation", opId, { machineId });
+}
+/** Daily load per work centre for the next `days` days: each open operation's remaining minutes are spread evenly over its planned dates. */
+export async function capacityGrid(c: Db, from: string, days: number) {
+  const wcs = (await c.query("select id, code, hours_per_day from work_centres order by code")).rows;
+  const ops = (await c.query("select o.work_centre_id wc, o.planned_start::text s, o.planned_end::text e, greatest(o.planned_min - least(o.actual_min, o.planned_min), 0) rem from wo_operations o join work_orders j on j.id=o.work_order_id where o.status<>'done' and j.status in ('released','in_progress') and o.planned_start is not null")).rows;
+  const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
+  return { dates, rows: wcs.map((w) => ({ code: w.code, capacityMin: Number(w.hours_per_day) * 60, load: dates.map((d) => Math.round(ops.filter((o) => o.wc === w.id && o.s <= d && o.e >= d).reduce((s, o) => { const span = Math.max(1, (Date.parse(o.e) - Date.parse(o.s)) / 864e5 + 1); return s + Number(o.rem) / span; }, 0))) })) };
+}

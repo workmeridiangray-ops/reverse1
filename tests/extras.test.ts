@@ -63,3 +63,40 @@ describe("count sheets", () => {
     await expect(inCo(W, (c) => x.postCount(c, W.ctx("operator", W.user2), "CNT-1", ""))).rejects.toThrow(/not allowed|Nothing pending/);
   });
 });
+
+import * as prod from "@/lib/server/svc/production";
+import * as eng from "@/lib/server/svc/engineering";
+import * as bill from "@/lib/server/billing";
+import { plat } from "@/lib/server/db";
+describe("machine allocation, capacity grid, cost versions, entitlements", () => {
+  it("books machines without overlap and only within the right work centre", async () => {
+    const ids = await inCo(W, async (c) => {
+      const m1 = (await c.query("insert into machines(company_id,work_centre_id,code,name) values ($1,$2,'M1','Lathe 1') returning id", [W.companyId, W.wc])).rows[0].id;
+      const wc2 = (await c.query("insert into work_centres(company_id,plant_id,code,name) values ($1,$2,'WC2','Assembly') returning id", [W.companyId, W.plantId])).rows[0].id;
+      const m2 = (await c.query("insert into machines(company_id,work_centre_id,code,name) values ($1,$2,'M2','Bench') returning id", [W.companyId, wc2])).rows[0].id;
+      const mk = async (n: string, s: string, e: string) => { const w = (await c.query("insert into work_orders(company_id,number,item_id,plant_id,qty,due_date,status) values ($1,$2,$3,$4,1,$5,'released') returning id", [W.companyId, n, W.items.PUMP, W.plantId, e])).rows[0].id;
+        return (await c.query("insert into wo_operations(company_id,work_order_id,seq,name,work_centre_id,planned_min,planned_start,planned_end) values ($1,$2,10,'Turn',$3,240,$4,$5) returning id", [W.companyId, w, W.wc, s, e])).rows[0].id; };
+      return { m1, m2, a: await mk("WO-MA", iso(new Date()), addDays(iso(new Date()), 2)), b: await mk("WO-MB", addDays(iso(new Date()), 1), addDays(iso(new Date()), 3)) };
+    });
+    await inCo(W, (c) => prod.allocateMachine(c, W.ctx(), ids.a, ids.m1));
+    await expect(inCo(W, (c) => prod.allocateMachine(c, W.ctx(), ids.b, ids.m1))).rejects.toThrow(/already booked by WO-MA/);
+    await expect(inCo(W, (c) => prod.allocateMachine(c, W.ctx(), ids.b, ids.m2))).rejects.toThrow(/different work centre/);
+    await inCo(W, (c) => prod.allocateMachine(c, W.ctx(), ids.a, null));
+    await inCo(W, (c) => prod.allocateMachine(c, W.ctx(), ids.b, ids.m1));
+    const g = await inCo(W, (c) => prod.capacityGrid(c, iso(new Date()), 5));
+    const row = g.rows.find((r) => r.code === "WC1")!; expect(row.load[0]).toBe(80); expect(row.load[1]).toBe(160);   // 240 min over 3 days each; overlap on day 2
+  });
+  it("versions standard cost changes and demands a reason", async () => {
+    await expect(inCo(W, (c) => eng.setStandardCost(c, W.ctx(), W.items.BOLT!, 150, ""))).rejects.toThrow(/reason/);
+    expect(await inCo(W, (c) => eng.setStandardCost(c, W.ctx(), W.items.BOLT!, 150, "Supplier price rise"))).toBe(true);
+    expect(await inCo(W, (c) => eng.setStandardCost(c, W.ctx(), W.items.BOLT!, 150, ""))).toBe(false);   // unchanged → no new version
+    const v = await inCo(W, async (c) => (await c.query("select version, cost_paise from std_cost_versions where item_id=$1", [W.items.BOLT])).rows);
+    expect(v).toEqual([{ version: 1, cost_paise: 150 }]);
+  });
+  it("entitlement overrides raise plan limits", async () => {
+    const before = await bill.limitsOf(W.companyId);
+    await plat("insert into company_entitlements(company_id,extra_users,extra_items) values ($1,3,100) on conflict (company_id) do update set extra_users=3, extra_items=100", [W.companyId]);
+    const after = await bill.limitsOf(W.companyId);
+    expect(after.users).toBe(before.users + 3); expect(after.items).toBe(before.items + 100); expect(after.plants).toBe(before.plants);
+  });
+});

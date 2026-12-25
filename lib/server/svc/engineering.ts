@@ -51,3 +51,15 @@ export async function decideChange(c: Db, x: Ctx, crId: string, approve: boolean
   } else await c.query("update boms set status='draft' where id=$1", [cr.bom_id]);
   await audit(c, actor(x), approve ? "eco.approve" : "eco.reject", "bom", cr.bom_id, { number: cr.number }, reason);
 }
+
+/** Standard cost changes are versioned (effective-dated, reasoned, approver recorded); past versions stay readable. */
+export async function setStandardCost(c: Db, x: Ctx, itemId: string, paise: number, reason: string) {
+  const cur = (await c.query("select std_cost_paise from items where id=$1 for update", [itemId])).rows[0];
+  if (!cur) throw new UserError("Item not found.", "notfound");
+  if (Number(cur.std_cost_paise) === paise) return false;
+  if (!reason.trim()) throw new UserError("A reason is required to change a standard cost.");
+  const v = (await c.query("select coalesce(max(version),0)+1 v from std_cost_versions where item_id=$1", [itemId])).rows[0].v;
+  await c.query("insert into std_cost_versions(company_id,item_id,version,cost_paise,reason,approved_by) values ($1,$2,$3,$4,$5,$6)", [x.companyId, itemId, v, paise, reason, x.userId]);
+  await c.query("update items set std_cost_paise=$2 where id=$1", [itemId, paise]);
+  await audit(c, actor(x), "item.std_cost", "item", itemId, { from: Number(cur.std_cost_paise), to: paise, version: v }, reason); return true;
+}

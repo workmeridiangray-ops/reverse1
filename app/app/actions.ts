@@ -56,9 +56,10 @@ export const saveItem = action("master.write", async ({ fd, ctx, c }) => {
     await audit(c, actor(ctx), "item.create", "item", r.rows[0].id); return { redirect: "/app/items/" + r.rows[0].id };
   }
   const v = Number(str(fd, "version"));
-  const r = await c.query("update items set name=$2, lead_time_days=$3, safety_stock=$4, lot_size=$5, std_cost_paise=$6, active=$7, version=version+1 where id=$1 and version=$8 returning id",
-    [id, need(fd, "name", "Name"), Math.round(nonneg(fd, "lt", "Lead time")), nonneg(fd, "ss", "Safety stock"), qty(fd, "lot", "Lot size"), money(fd, "std", "Standard cost"), fd.get("active") === "on", v]);
+  const r = await c.query("update items set name=$2, lead_time_days=$3, safety_stock=$4, lot_size=$5, active=$6, putaway_location_id=$7, version=version+1 where id=$1 and version=$8 returning id",
+    [id, need(fd, "name", "Name"), Math.round(nonneg(fd, "lt", "Lead time")), nonneg(fd, "ss", "Safety stock"), qty(fd, "lot", "Lot size"), fd.get("active") === "on", str(fd, "putaway") || null, v]);
   if (!r.rowCount) throw new UserError("Someone else changed this item while you were editing. Reload to see their changes.", "conflict");
+  await eng.setStandardCost(c, ctx, id, money(fd, "std", "Standard cost"), str(fd, "std_reason"));
   await audit(c, actor(ctx), "item.update", "item", id, { std: str(fd, "std") }); return "Item saved. Released jobs keep the values they were released with.";
 });
 export const reviseItem = action("eng.approve", async ({ fd, ctx, c }) => {
@@ -218,3 +219,5 @@ export const returnDispositionAction = action("qa.decide", async ({ fd, ctx, c }
 export const costAdjustAction = action("cost.adjust", async ({ fd, ctx, c }) => { await cost.adjustCost(c, ctx, need(fd, "id", "Job"), money(fd, "amount", "Amount") * (str(fd, "dir") === "credit" ? -1 : 1), str(fd, "reason")); return "Correction posted to the current open period."; });
 export const closePeriodAction = action("cost.adjust", async ({ fd, ctx, c }) => { await cost.closePeriod(c, ctx, need(fd, "period", "Period")); return "Period closed. Later corrections post to the next open period."; });
 void A;
+
+export const allocateMachineAction = action("prod.write", async ({ fd, ctx, c }) => { await prod.allocateMachine(c, ctx, need(fd, "id", "Operation"), str(fd, "machine") || null); return "Machine assignment saved."; });

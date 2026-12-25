@@ -21,6 +21,11 @@ export async function subscriptionOf(companyId: string) {
 }
 /** Limits that apply right now: paid plan, or the starter plan during trial. */
 export async function limitsOf(companyId: string) {
+  const base = await limitsBase(companyId);
+  const e = (await plat("select * from company_entitlements where company_id=$1", [companyId])).rows[0];
+  return e ? { ...base, users: base.users + e.extra_users, plants: base.plants + e.extra_plants, items: base.items + e.extra_items } : base;
+}
+async function limitsBase(companyId: string) {
   const s = await subscriptionOf(companyId);
   if (s && ["active", "trialing", "past_due"].includes(s.status)) return { users: s.max_users, plants: s.max_plants, items: s.max_items, plan: s.plan_name, status: s.status as string };
   const v = (await currentPlanVersions())[0];
