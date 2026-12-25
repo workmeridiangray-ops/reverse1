@@ -1,0 +1,32 @@
+# Production-like local stack: Postgres + migration job + web + worker. NOT for internet exposure as-is (no TLS); put a TLS proxy in front.
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: campusrun_owner, POSTGRES_PASSWORD: "${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD}", POSTGRES_DB: campusrun }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U campusrun_owner -d campusrun"], interval: 5s, retries: 10 }
+  migrate:
+    build: .
+    command: sh -c "npx tsx scripts/migrate.ts && npx tsx scripts/bootstrap-platform.ts"
+    environment:
+      MIGRATE_DATABASE_URL: postgresql://campusrun_owner:${DB_OWNER_PASSWORD}@db:5432/campusrun
+      DATABASE_URL: postgresql://campusrun_app:${APP_DB_PASSWORD}@db:5432/campusrun
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+      PLATFORM_OWNER_EMAIL: ${PLATFORM_OWNER_EMAIL:-}
+      PLATFORM_OWNER_PASSWORD: ${PLATFORM_OWNER_PASSWORD:-}
+    depends_on: { db: { condition: service_healthy } }
+  web:
+    build: .
+    env_file: .env
+    environment: { DATABASE_URL: "postgresql://campusrun_app:${APP_DB_PASSWORD}@db:5432/campusrun" }
+    ports: ["3000:3000"]
+    volumes: [uploads:/var/data/uploads]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  worker:
+    build: .
+    command: npx tsx scripts/worker.ts
+    env_file: .env
+    environment: { DATABASE_URL: "postgresql://campusrun_app:${APP_DB_PASSWORD}@db:5432/campusrun" }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+volumes: { pgdata: {}, uploads: {} }

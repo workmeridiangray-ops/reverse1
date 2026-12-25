@@ -1,0 +1,31 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: campusrun_owner, POSTGRES_PASSWORD: owner, POSTGRES_DB: campusrun }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      MIGRATE_DATABASE_URL: postgresql://campusrun_owner:owner@127.0.0.1:5432/campusrun
+      DATABASE_URL: postgresql://campusrun_app:app@127.0.0.1:5432/campusrun
+      APP_DB_PASSWORD: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run db:migrate
+      - run: PLATFORM_OWNER_EMAIL=owner@campusrun.test PLATFORM_OWNER_PASSWORD=Platform-Owner-Pass1 npm run db:bootstrap
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: End-to-end journeys
+        run: |
+          APP_ENV=staging PORT=3100 JOBS_SECRET=dev-jobs-secret npx next start -p 3100 &
+          sleep 8
+          node tests/e2e/auth.mjs && node tests/e2e/core.mjs && node tests/e2e/platform.mjs

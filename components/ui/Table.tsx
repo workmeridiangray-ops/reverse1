@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode, TdHTMLAttributes, ThHTMLAttributes } from "react";
-export function Table({ caption, children }: { caption: string; children: ReactNode }) { return (<div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><caption className="sr-only">{caption}</caption>{children}</table></div>); }
+export function Table({ caption, children }: { caption: string; children: ReactNode }) { return (<div className="relative overflow-x-auto" role="region" aria-label={caption} tabIndex={0}><table className="w-full border-collapse text-left text-sm"><caption className="sr-only">{caption}</caption>{children}</table></div>); }
 export function Th({ children, className = "", right, ...r }: ThHTMLAttributes<HTMLTableCellElement> & { right?: boolean }) { return <th scope="col" className={`whitespace-nowrap border-b border-line bg-sunken px-3 py-2 text-caption font-semibold uppercase tracking-wide text-ink-500 ${right ? "text-right" : ""} ${className}`} {...r}>{children}</th>; }
 export function Td({ children, className = "", right, ...r }: TdHTMLAttributes<HTMLTableCellElement> & { right?: boolean }) { return <td className={`border-b border-line px-3 py-2.5 align-middle ${right ? "text-right tabular-nums" : ""} ${className}`} {...r}>{children}</td>; }
 export function SortTh({ label, field, sp, base, right }: { label: string; field: string; sp: Record<string, string | undefined>; base: string; right?: boolean }) {

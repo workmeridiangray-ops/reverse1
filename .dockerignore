@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+clinic
+uploads
+backups
+tests
+test-results
+.env*
+!.env.example
