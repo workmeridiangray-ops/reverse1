@@ -33,7 +33,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     sb.from("webhook_deliveries").select("id,event_type,status,attempts,last_status,last_error,created_at,webhook_endpoints!inner(url)").order("created_at", { ascending: false }).limit(15),
     sb.from("approval_delegations").select("id,from_user,to_user,starts_on,ends_on,active").eq("active", true).order("ends_on"),
   ]);
-  const [{ data: invs }, { data: grants }, { data: bill }] = owner ? await Promise.all([sb.from("invitations").select("id,email,role,expires_at").is("accepted_at", null).is("revoked_at", null).order("created_at"), sb.from("support_grants").select("id,reason,expires_at").is("revoked_at", null).gt("expires_at", new Date().toISOString()), sb.from("subscription_events").select("created_at,kind,plan_code,provider_ref,note").order("created_at", { ascending: false }).limit(12)]) : [{ data: [] as any[] }, { data: [] as any[] }, { data: [] as any[] }];
+  const [{ data: invs }, { data: grants }, { data: bill }] = owner ? await Promise.all([sb.from("invitations").select("id,email,role,expires_at").eq("tenant_id", ctx.tenant.id).is("accepted_at", null).is("revoked_at", null).order("created_at"), sb.from("support_grants").select("id,reason,expires_at").is("revoked_at", null).gt("expires_at", new Date().toISOString()), sb.from("subscription_events").select("created_at,kind,plan_code,provider_ref,note").eq("tenant_id", ctx.tenant.id).order("created_at", { ascending: false }).limit(12)]) : [{ data: [] as any[] }, { data: [] as any[] }, { data: [] as any[] }];
   const nameOf = (id: string) => ((team as any[]) ?? []).find((m) => m.user_id === id)?.email ?? id.slice(0, 8);
   return (
     <>
@@ -63,7 +63,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 <form action={choosePlan}><input type="hidden" name="plan" value={p.code} /><SubmitButton variant="plain">{ctx.tenant.plan_code === p.code ? "Current plan" : "Switch to this plan"}</SubmitButton></form>
               ) : (
                 <form action={startCheckout} className="flex gap-2"><input type="hidden" name="plan" value={p.code} />
-                  <select name="cycle" aria-label={`Billing cycle for ${p.name}`} className="input"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select><input name="coupon" placeholder="Coupon" aria-label={`Coupon for ${p.name}`} className="input w-24" /><SubmitButton>Subscribe</SubmitButton></form>)}
+                  <select name="cycle" aria-label={`Billing cycle for ${p.name}`} className="input w-28"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select><input name="coupon" placeholder="Coupon" aria-label={`Coupon for ${p.name}`} className="input w-24" /><SubmitButton>Subscribe</SubmitButton></form>)}
             </div>))}</div>
           <p className="mt-2 text-sm text-muted">Downgrades are blocked while usage exceeds the new plan. Payment is taken by the payment provider; your plan activates when it confirms the charge.</p>
           <h3 className="mb-2 mt-4 font-medium">Billing history</h3><Table head={["When", "Event", "Plan", "Reference", "Note"]}>{(bill ?? []).map((e: any, i: number) => <tr key={i}><td className="td">{String(e.created_at).slice(0, 10)}</td><td className="td">{e.kind.replace(/_/g, " ")}</td><td className="td">{e.plan_code ?? ""}</td><td className="td font-mono text-xs">{e.provider_ref ?? ""}</td><td className="td">{e.note ?? ""}</td></tr>)}</Table>
@@ -74,7 +74,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       {owner && (
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
           <form action={addBranch} className="card flex flex-wrap items-end gap-2 p-4"><input name="code" required placeholder="Code" aria-label="Branch code" className="input w-28" /><input name="name" required placeholder="Branch name" aria-label="Branch name" className="input flex-1" /><SubmitButton variant="plain">Add branch</SubmitButton></form>
-          <form action={addWarehouse} className="card flex flex-wrap items-end gap-2 p-4"><select name="branch" aria-label="Branch" className="input w-32">{(br ?? []).map((b: any) => <option key={b.id} value={b.id}>{b.code}</option>)}</select><input name="code" required placeholder="Code" aria-label="Warehouse code" className="input w-28" /><input name="name" required placeholder="Warehouse name" aria-label="Warehouse name" className="input flex-1" /><SubmitButton variant="plain">Add warehouse</SubmitButton></form>
+          <form action={addWarehouse} className="card flex flex-wrap items-end gap-2 p-4"><select name="branch" aria-label="Branch" className="input w-32">{(br ?? []).map((b: any) => <option key={b.id} value={b.id}>{b.code}</option>)}</select><input name="code" required placeholder="Code" aria-label="Warehouse code" className="input w-28" /><input name="name" required placeholder="Warehouse name" aria-label="Warehouse name" className="input min-w-40 flex-1" /><SubmitButton variant="plain">Add warehouse</SubmitButton></form>
         </div>
       )}
       {owner && t && (

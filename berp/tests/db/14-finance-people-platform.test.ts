@@ -27,7 +27,7 @@ describe("finance", () => {
   });
   test("expenses post to the chosen account, and the ledger shows a running balance", async () => {
     await as("acctA", async (c) => {
-      const rent = (await one(c, "insert into public.accounts (tenant_id,code,name,type) select app.tenant_id(),'5200','Rent','expense' returning id")).id;
+      const rent = (await one(c, "insert into public.accounts (tenant_id,code,name,type) select app.tenant_id(),'5290','Rent','expense' returning id")).id;
       await c.q("select public.record_expense($1,current_date,'Office rent',100000,18000)", [rent]);
       await c.q("select public.record_expense($1,current_date,'Store rent',50000,0)", [rent]);
       expect((await c.q<Row>("select running_paise r from public.account_ledger($1,current_date,current_date)", [rent])).map((r) => r.r)).toEqual([100000, 150000]);
@@ -138,7 +138,7 @@ describe("platform", () => {
       expect(await c.err("select public.close_workspace('wrong')")).toMatch(/exactly/);
       await c.q("select public.close_workspace('Bharat Supplies')");
       expect(await c.err("insert into public.customers (tenant_id,name) select app.tenant_id(),'x'")).toMatch(/closing/);
-      expect(await c.q("select 1 from public.accounts")).toHaveLength(12);
+      expect(await c.q("select 1 from public.accounts")).toHaveLength(16);
       await c.q("select public.keep_workspace()"); await c.q("insert into public.customers (tenant_id,name) select app.tenant_id(),'x'");
     });
   });

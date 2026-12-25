@@ -1,6 +1,6 @@
 # BERP — multi-company business ERP (SaaS)
 
-Next.js 15 + Supabase (Postgres, Auth, RLS). Trading and service ERP in INR with GST rates:
+Next.js 16 + Supabase (Postgres, Auth, RLS). Trading and service ERP in INR with GST rates:
 sales → stock reservation → purchasing → receipt → dispatch → invoice → collection, with a
 balanced double-entry ledger underneath. Built from `Modular_Business_ERP_SaaS_Full_Scope`.
 
@@ -25,16 +25,25 @@ balanced double-entry ledger underneath. Built from `Modular_Business_ERP_SaaS_F
 | Batch / serial tracking with expiry: lots on receipts, adjustments, dispatch (earliest-expiry-first, expired stock refused), returns go back to their original lots; lot history for recalls; expiry report | Built, tested; tracked stock also moves through warehouse transfers and work-order spares |
 | Barcodes: item barcodes, Code 128 label sheets for items and lots, scan lookup page (USB/Bluetooth scanners type the code) | Built; encoder verified by an independent decoder |
 | Custom fields (text/number/date/choice/yes-no, ≤10 per record type, validated in the database; required-ness never invalidates old records) and versioned, effective-dated document templates with whitelisted placeholders; printable invoice / sales order / delivery note / purchase order with amount in words | Built, tested |
+| Accounts: email invitations, role changes, password reset, two-step sign-in (enforced in the database too), device list, notification choices | Built, tested; **not run against real Supabase Auth** |
+| Enquiries, versioned quotations → order, order amendments, "2 box" style units, refunds on paid invoices | Built, tested |
+| Purchase requests, reorder run, supplier quote comparison, acknowledgement, cancel, supplier returns, several bills per order, supplier performance | Built, tested |
+| Bins and putaway, pick → pack → ship, stock counts with manager posting | Built, tested |
+| Profit and loss, balance sheet, account ledger, expenses, opening-balance imports, moving-average or fixed cost, revaluation | Built, tested; needs accountant sign-off |
+| Project tasks, departments, attendance (form and CSV), roster, joining and exit checklists | Built, tested |
+| Notifications in app and by email, file attachments (3 MB each, 200 MB per company), saved views, paging | Built, tested; **email sending not run against Brevo**; files are type-checked, **not virus-scanned** |
+| Platform admin with owner / billing / support duties: billing events, coupons, failed jobs, announcements, incidents, demo requests, policy publishing, support view by customer permission | Built, tested |
+| Full data export, billing history, workspace closing with a 30-day change of mind | Built, tested |
+| Website: features, solutions, contact and demo, status, policy pages | Built, tested |
 | Read-only REST API with hashed, revocable, rate-limited keys (`/api/v1/*`) | Built, browser-tested |
 | Outbound webhooks: transactional outbox, HMAC-signed, retried with backoff, SSRF-guarded, delivery history and manual retry | Built, tested; **live delivery to a public URL not exercised** (sandbox has no outside network) |
 | Platform super-admin; audit trail (append-only) | Built, tested |
 
 ## Not built (separate scopes in the source document)
 
-Approval chains beyond manager→owner, a visual template designer (templates are header/footer text only), report builder, SSO/2FA,
-unit conversions, handheld offline scanning,  courier
-integrations, payroll/attendance devices/recruitment, GST filing and e-invoicing, bank feeds, native apps,
-additional languages and currencies, and the manufacturing / restaurant / school / healthcare /
+Workspace logo on documents, approval chains beyond manager→owner, a visual template designer, a report builder, SSO,
+handheld offline scanning, courier integrations, payroll / attendance devices / recruitment, GST filing and e-invoicing,
+bank feeds, native apps, additional languages and currencies, and the manufacturing / restaurant / school / healthcare /
 construction packages.
 
 See `docs/LAUNCH.md` (what you must supply) and `docs/OPERATIONS.md` (deploy, backups, incidents). A production `Dockerfile` is included.
@@ -53,8 +62,8 @@ npm run dev
 ```bash
 npm run typecheck
 npm run test:unit   # money/tax rules, CSV validation, billing and webhook signatures, SSRF guards, design-token contrast
-npm run test:db     # real PostgreSQL (no Docker): all migrations, then 66 tests
-npm run test:e2e    # real PostgreSQL + real PostgREST + the built app + headless Chromium (79 checks, including an axe-core WCAG 2.1 A/AA scan of 26 pages)
+npm run test:db     # real PostgreSQL (no Docker): all migrations, then 97 tests
+npm run test:e2e    # real PostgreSQL + real PostgREST + the built app + headless Chromium (two journeys side by side, 79 + 38 checks, including an axe-core WCAG 2.1 A/AA scan of 60 pages)
 ```
 
 `test:e2e` needs a PostgREST binary (`POSTGREST_BIN=/path/to/postgrest`, v12.x). Authentication is the
