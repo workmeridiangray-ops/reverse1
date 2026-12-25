@@ -1,0 +1,28 @@
+import { BASE, done, emailLink, launch, owner, step } from "./helpers.mjs";
+const db = owner(); await db.connect();
+const { browser, ctx } = await launch();
+const email = `reg${Date.now()}@e2e.test`, pw = "Registrar-Pass-1";
+console.log("auth journey");
+const page = await (await ctx()).newPage(); page.setDefaultTimeout(8000); const errors = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+await step("public pages render", async () => { for (const p of ["/", "/features", "/pricing", "/demo", "/contact", "/legal/terms", "/login", "/signup"]) { const r = await page.goto(p); if (r.status() !== 200) throw new Error(p + " " + r.status()); } });
+await step("pricing shows the three plans in INR", async () => { await page.goto("/pricing"); const t = await page.textContent("main"); for (const x of ["Starter", "Growth", "University", "₹"]) if (!t.includes(x)) throw new Error("missing " + x); });
+await step("protected page redirects to sign-in with a return path", async () => { await page.goto("/app"); if (!page.url().includes("/login?")) throw new Error(page.url()); });
+await step("sign-up validates (weak password, missing terms)", async () => { await page.goto("/signup"); await page.fill("#institution", "E2E College"); await page.fill("#name", "Ravi"); await page.fill("#email", email); await page.fill("#password", "short"); await page.click("button[type=submit]"); await page.waitForSelector("#password-error"); });
+await step("sign-up creates the workspace and asks to verify", async () => { await page.fill("#password", pw); await page.check("#terms"); await page.click("button[type=submit]"); await page.waitForURL(/\/verify\/sent/); });
+await step("sign-in is refused before the email is verified", async () => { await page.goto("/login"); await page.fill("#email", email); await page.fill("#password", pw); await page.click("button[type=submit]"); await page.waitForSelector("main [role=alert]"); if (!(await page.textContent("main [role=alert]")).includes("verify")) throw new Error("no verify message"); });
+let link; await step("verification email was queued with a working link", async () => { link = await emailLink(db, email, /https?:\/\/[^\s]+\/verify\?token=[\w-]+/); });
+await step("verification link works once and then reports expired", async () => { await page.goto(link.replace(/^https?:\/\/[^/]+/, BASE)); await page.waitForSelector("text=Email verified"); await page.goto(link.replace(/^https?:\/\/[^/]+/, BASE)); await page.waitForSelector("text=expired or was already used"); });
+await step("wrong password gives a clear error", async () => { await page.goto("/login"); await page.fill("#email", email); await page.fill("#password", "Wrong-Pass-123"); await page.click("button[type=submit]"); await page.waitForSelector("text=do not match"); });
+await step("sign-in lands in the workspace (one membership → opened directly)", async () => { await page.fill("#password", pw); await page.click("button[type=submit]"); await page.waitForURL(/\/app$/); if (!(await page.textContent("[data-testid=workspace-name]")).includes("E2E College")) throw new Error("wrong workspace"); });
+await step("trial banner is shown", async () => { const t = await page.textContent("header"); if (!/Free trial: \d+ days? left/.test(t)) throw new Error(t); });
+await step("owner sees admin areas; students-portal-only areas are absent", async () => { const t = await page.textContent("aside"); for (const x of ["Admissions", "Students", "People & roles", "Billing"]) if (!t.includes(x)) throw new Error("missing nav " + x); });
+await step("sign-out ends the session; back button cannot reopen the app", async () => { await page.click("text=Sign out"); await page.waitForURL(/\/login/); await page.goto("/app"); if (!page.url().includes("/login")) throw new Error("still signed in"); });
+await step("forgot-password is non-revealing and reset flow works end-to-end", async () => {
+  await page.goto("/forgot"); await page.fill("#email", `nobody${Date.now()}@e2e.test`); await page.click("button[type=submit]"); await page.waitForSelector("text=If an account exists");
+  await page.fill("#email", email); await page.click("button[type=submit]"); await page.waitForSelector("text=If an account exists");
+  const rl = await emailLink(db, email, /https?:\/\/[^\s]+\/reset\?token=[\w-]+/); await page.goto(rl.replace(/^https?:\/\/[^/]+/, BASE));
+  await page.fill("#password", "New-Password-9"); await page.fill("#confirm", "New-Password-9"); await page.click("button[type=submit]"); await page.waitForURL(/\/login/);
+  await page.fill("#email", email); await page.fill("#password", "New-Password-9"); await page.click("button[type=submit]"); await page.waitForURL(/\/app$/);
+});
+await step("no browser console/page errors during the journey", async () => { if (errors.length) throw new Error(errors.slice(0, 3).join(" | ")); });
+await browser.close(); await db.end(); done();

@@ -27,6 +27,8 @@ export async function run<T>(ctx: DbCtx, fn: (tx: Tx) => Promise<T>): Promise<T>
     const out = await fn(new Tx(c)); await c.query("commit"); return out;
   } catch (e) { await c.query("rollback").catch(() => undefined); throw e; } finally { c.release(); }
 }
+/** Narrow the current transaction to one tenant (used when system code must write tenant-scoped rows, e.g. provisioning). */
+export async function enterTenant(tx: Tx, tenantId: string) { await tx.exec("select set_config('app.tenant_id', $1, true)", [tenantId]); }
 export const asSystem = <T>(fn: (tx: Tx) => Promise<T>) => run({ system: true }, fn);
 export const asPlatform = <T>(userId: string, fn: (tx: Tx) => Promise<T>) => run({ platform: true, userId }, fn);
 export const PG = { unique: "23505", fk: "23503", check: "23514", exclusion: "23P01", notNull: "23502", serialization: "40001", deadlock: "40P01", forbidden: "42501" };

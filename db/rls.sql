@@ -41,3 +41,8 @@ do $$ declare t text; begin
   end loop; end $$;
 drop policy if exists fee_sys_read on fee_payments; create policy fee_sys_read on fee_payments for select using (app_system());
 drop policy if exists cfg_sys_read on tenant_payment_config; create policy cfg_sys_read on tenant_payment_config for select using (app_system());
+-- Accepting an invitation starts from an unguessable token, before any tenant context exists. Read-only, system mode only.
+drop policy if exists inv_sys_read on invitations; create policy inv_sys_read on invitations for select using (app_system());
+-- A user can read the role names of workspaces they belong to (workspace chooser), nothing else.
+drop policy if exists roles_member_read on roles;
+create policy roles_member_read on roles for select using (exists (select 1 from memberships m where m.role_id = roles.id and m.tenant_id = roles.tenant_id and m.user_id = app_user()));

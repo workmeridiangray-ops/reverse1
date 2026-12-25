@@ -1,5 +1,6 @@
 /** Central, validated configuration. Nothing else reads process.env directly. */
-const isProd = () => process.env.NODE_ENV === "production";
+/** Production unless APP_ENV=staging is set explicitly (staging/e2e may use the log mailer and the payment simulator). */
+const isProd = () => process.env.NODE_ENV === "production" && process.env.APP_ENV !== "staging";
 function need(name: string, dev?: string): string {
   const v = process.env[name];
   if (v) return v;

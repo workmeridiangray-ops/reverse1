@@ -2,7 +2,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { asSystem, run } from "../db";
+import { asSystem, enterTenant, run } from "../db";
 import { DUMMY_HASH, decrypt, encrypt, hashPassword, randomToken, sha256, verifyPassword } from "../crypto";
 import { mails, queueEmail } from "../email";
 import { friendly, UserError } from "../errors";
@@ -136,6 +136,8 @@ export async function acceptInvite(_: FormState, fd: FormData): Promise<FormStat
     const i = parse(z.object({ token: z.string().min(10), name: zs.opt(100), password: z.string().optional() }), fd);
     const me = await getAuth(); let userId = "", tenantId = "";
     await asSystem(async (tx) => {
+      const found = await tx.maybe<{ tenant_id: string }>("select tenant_id from invitations where token_hash=$1", [sha256(i.token)]);
+      if (found) await enterTenant(tx, found.tenant_id);
       const inv = await tx.maybe<{ id: string; tenant_id: string; email: string; role_id: string; department_id: string | null; student_id: string | null; guardian_of: string | null; status: string; expires_at: Date }>(`select id, tenant_id, email, role_id, department_id, student_id, guardian_of, status, expires_at from invitations where token_hash=$1 for update`, [sha256(i.token)]);
       if (!inv || inv.status !== "pending" || inv.expires_at.getTime() < now()) throw new UserError("This invitation is no longer valid. Ask the institution to send a new one.", undefined, "expired");
       let u = await tx.maybe<{ id: string }>("select id from users where email=$1", [inv.email]);

@@ -1,4 +1,4 @@
-import type { Tx } from "./db";
+import { enterTenant, type Tx } from "./db";
 import { ROLE_TEMPLATES } from "./perm";
 export const TRIAL_DAYS = 14;
 export const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "institution";
@@ -8,13 +8,14 @@ export async function createTenant(tx: Tx, o: { name: string; ownerUserId: strin
   let slug = slugify(o.name);
   for (let i = 0; i < 20; i++) { if (!(await tx.maybe("select 1 from tenants where slug=$1", [slug]))) break; slug = `${slugify(o.name).slice(0, 34)}-${Math.random().toString(36).slice(2, 6)}`; }
   const t = await tx.one<{ id: string }>("insert into tenants(slug, name, created_by) values ($1,$2,$3) returning id", [slug, o.name, o.ownerUserId]);
+  await enterTenant(tx, t.id);
   await seedRoles(tx, t.id);
   const role = await tx.one<{ id: string }>("select id from roles where tenant_id=$1 and key='owner'", [t.id]);
   await tx.exec("insert into memberships(tenant_id, user_id, role_id) values ($1,$2,$3)", [t.id, o.ownerUserId, role.id]);
   const pv = await tx.maybe<{ id: string }>(`select v.id from plan_versions v join plans p on p.id=v.plan_id where p.code=$1 and v.effective_from <= current_date order by v.effective_from desc, v.version desc limit 1`, [o.planCode ?? "growth"]);
   if (!pv) throw new Error("No plans are configured. Run `npm run db:bootstrap`.");
   await tx.exec(`insert into subscriptions(tenant_id, plan_version_id, interval, status, trial_ends_at) values ($1,$2,'month','trialing',$3)`, [t.id, pv.id, new Date(Date.now() + TRIAL_DAYS * 86_400_000)]);
-  await tx.exec(`insert into audit_log(tenant_id, actor_id, action, entity, entity_id) values ($1,$2,'workspace.created','tenant',$1::text)`, [t.id, o.ownerUserId]);
+  await tx.exec(`insert into audit_log(tenant_id, actor_id, action, entity, entity_id) values ($1::uuid,$2,'workspace.created','tenant',$3)`, [t.id, o.ownerUserId, t.id]);
   return { id: t.id, slug };
 }
 export async function usage(tx: Tx, tenantId: string) {
