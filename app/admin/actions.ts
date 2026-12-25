@@ -34,9 +34,16 @@ export const refundInvoice = admin(["billing"], async (fd, uid) => {
   const id = need(fd, "id", "Invoice"); const reason = need(fd, "reason", "Reason"); const amt = parseRupees(need(fd, "amount", "Amount"));
   const inv = (await plat("select * from platform_invoices where id=$1", [id])).rows[0]; if (!inv || inv.status !== "paid") throw new UserError("Only paid invoices can be refunded.");
   const total = Number(inv.amount_paise) + Number(inv.tax_paise); if (amt <= 0 || amt + Number(inv.refunded_paise) > total) throw new UserError("Refund exceeds the amount paid.");
+  let providerNote = "Refund recorded. Issue it at the payment provider using the reference shown.";
+  const payId = String(inv.reconciliation_ref ?? "").split("/")[1];
+  if (process.env.RAZORPAY_KEY_ID && inv.provider === "razorpay" && payId) {
+    const res = await fetch(`https://api.razorpay.com/v1/payments/${payId}/refund`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Basic " + Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString("base64") }, body: JSON.stringify({ amount: amt, notes: { invoice: inv.number, reason } }) });
+    if (!res.ok) throw new UserError(`The payment provider rejected the refund (${res.status}). Nothing was recorded.`, "provider");
+    providerNote = "Refund sent to the payment provider and recorded.";
+  } else if (inv.provider === "sandbox") providerNote = "Sandbox payment: refund recorded only (no money moved).";
   await plat("update platform_invoices set refunded_paise=refunded_paise+$2, status=case when refunded_paise+$2>=$3 then 'refunded' else status end where id=$1", [id, amt, total]);
   await auditPlat({ userId: uid, companyId: inv.company_id }, "platform.refund", "platform_invoice", id, { amt, providerRef: inv.provider_ref }, reason);
-  return "Refund recorded. Issue it at the payment provider using the reference shown — provider refunds are not automated in this release.";
+  return providerNote;
 });
 export const replyTicket = admin(["support"], async (fd, uid) => {
   const t = (await plat("update support_tickets set reply=$2, status='resolved' where id=$1 returning user_id, subject", [need(fd, "id", "Ticket"), need(fd, "reply", "Reply")])).rows[0]; if (!t) throw new UserError("Ticket not found.");
@@ -56,4 +63,23 @@ export const setPlatformRole = admin(["owner"], async (fd, uid) => {
   const email = need(fd, "email", "Email").toLowerCase(); const role = str(fd, "role") || null; if (role && !["owner", "billing", "support", "techops"].includes(role)) throw new UserError("Invalid role.");
   const r = await plat("update users set platform_role=$2 where lower(email)=$1 returning id", [email, role]); if (!r.rowCount) throw new UserError("No user with that email — they must sign up first.");
   await auditPlat({ userId: uid }, "platform.staff_role", "user", r.rows[0].id, { role }); return "Updated.";
+});
+
+export const saveEntitlement = admin(["billing", "owner"], async (fd, uid) => {
+  const id = need(fd, "id", "Company"); const n = (k: string) => { const v = Math.round(Number(str(fd, k) || 0)); if (!(v >= 0 && v <= 100000)) throw new UserError("Extra amounts must be between 0 and 100000."); return v; };
+  await plat("insert into company_entitlements(company_id,extra_users,extra_plants,extra_items,note,updated_by) values ($1,$2,$3,$4,$5,$6) on conflict (company_id) do update set extra_users=excluded.extra_users, extra_plants=excluded.extra_plants, extra_items=excluded.extra_items, note=excluded.note, updated_by=excluded.updated_by, updated_at=now()", [id, n("users"), n("plants"), n("items"), str(fd, "note") || null, uid]);
+  await auditPlat({ userId: uid, companyId: id }, "platform.entitlement", "company", id, { users: n("users"), plants: n("plants"), items: n("items") }, need(fd, "reason", "Reason")); return "Entitlement saved. It adds to the plan limits immediately.";
+});
+export const grantCredit = admin(["billing", "owner"], async (fd, uid) => {
+  let amt: number; try { amt = parseRupees(need(fd, "amount", "Amount")); } catch (e: any) { throw new UserError(e.message); } if (amt <= 0) throw new UserError("Amount must be greater than zero.");
+  const id = need(fd, "id", "Company"); await plat("insert into credits(company_id,amount_paise,reason,created_by) values ($1,$2,$3,$4)", [id, amt, need(fd, "reason", "Reason"), uid]);
+  await auditPlat({ userId: uid, companyId: id }, "platform.credit", "company", id, { amt }, str(fd, "reason")); return "Credit added. It is applied automatically to the company’s next invoice.";
+});
+export const openIncident = admin(["techops", "owner"], async (fd, uid) => {
+  if (!["minor", "major", "critical"].includes(str(fd, "severity"))) throw new UserError("Choose a severity.");
+  await plat("insert into incidents(title,detail,severity,created_by) values ($1,$2,$3,$4)", [need(fd, "title", "Title"), str(fd, "detail") || null, str(fd, "severity"), uid]); await auditPlat({ userId: uid }, "platform.incident_opened", "incident", undefined, { title: str(fd, "title") }); return "Incident opened.";
+});
+export const updateIncident = admin(["techops", "owner"], async (fd, uid) => {
+  const st = need(fd, "status", "Status"); if (!["open", "monitoring", "resolved"].includes(st)) throw new UserError("Invalid status.");
+  await plat("update incidents set status=$2, resolved_at=case when $2='resolved' then now() end, detail=coalesce(nullif($3,''), detail) where id=$1", [need(fd, "id", "Incident"), st, str(fd, "detail")]); await auditPlat({ userId: uid }, "platform.incident_" + st, "incident", str(fd, "id")); return "Incident updated.";
 });

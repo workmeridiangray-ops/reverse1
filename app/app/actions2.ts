@@ -102,7 +102,7 @@ export const cancelSubscriptionAction = action("admin.billing", async ({ fd, ctx
 }, { allowSuspended: true });
 export const checkoutAction = action("admin.billing", async ({ fd, ctx }) => {
   const r = await startCheckout(ctx.companyId, need(fd, "version", "Plan"), (str(fd, "cycle") || "monthly") as Cycle, str(fd, "coupon") || undefined, ctx.userId);
-  return { redirect: `/app/settings/billing/pay/${r.invoiceId}` };
+  return { redirect: r.provider === "credit" ? "/app/settings/billing?paid=1" : `/app/settings/billing/pay/${r.invoiceId}` };
 }, { allowSuspended: true });
 export const sandboxPayAction = pubAction(async (fd) => {
   const a = await requireCompany("admin.billing", { allowSuspended: true });

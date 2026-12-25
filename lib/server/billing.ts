@@ -75,13 +75,28 @@ export async function planChangePreview(companyId: string, versionId: string, cy
 }
 export async function startCheckout(companyId: string, versionId: string, cycle: Cycle, coupon: string | undefined, userId: string) {
   const pv = await planChangePreview(companyId, versionId, cycle, coupon);
+  const credit = Number((await plat("select coalesce(sum(amount_paise),0) s from credits where company_id=$1 and applied_invoice_id is null", [companyId])).rows[0].s);
   if (pv.blocked) throw new UserError(`Reduce usage before downgrading: ${pv.excess.map((e) => `${e.kind} ${e.using}/${e.allowed}`).join(", ")}.`, "downgrade");
   if (pv.note.startsWith("Downgrade")) throw new UserError("Downgrades take effect at renewal: choose “Cancel at period end”, then pick the lower plan when you renew. No refund is given for the current period.", "downgrade");
   if (pv.total <= 0) throw new UserError("Nothing to charge.");
+  const creditUsed = Math.min(credit, pv.net); pv.net -= creditUsed; pv.tax = gstOn(pv.net); pv.total = pv.net + pv.tax;
   const num = "INV-" + new Date().getFullYear() + "-" + String((await plat("select count(*)+1 n from platform_invoices")).rows[0].n).padStart(5, "0") + "-" + Math.random().toString(36).slice(2, 5).toUpperCase();
   const inv = (await plat("insert into platform_invoices(company_id,number,plan_version_id,description,amount_paise,tax_paise,status,provider) values ($1,$2,$3,$4,$5,$6,'pending',$7) returning id",
     [companyId, num, versionId, `${pv.version.name} plan (${cycle})`, pv.net, pv.tax, provider()])).rows[0];
   await plat("update platform_invoices set reconciliation_ref=$2 where id=$1", [inv.id, JSON.stringify({ cycle })]);
+  if (creditUsed > 0) {   // consume credit notes oldest-first against this invoice
+    let left = creditUsed;
+    for (const cr of (await plat("select id, amount_paise from credits where company_id=$1 and applied_invoice_id is null order by created_at", [companyId])).rows) {
+      if (left <= 0) break;
+      if (Number(cr.amount_paise) <= left) { await plat("update credits set applied_invoice_id=$2 where id=$1", [cr.id, inv.id]); left -= Number(cr.amount_paise); }
+      else { await plat("update credits set amount_paise=amount_paise-$2 where id=$1", [cr.id, left]); await plat("insert into credits(company_id,amount_paise,reason,applied_invoice_id,created_by) values ($1,$2,'Part-applied credit',$3,null)", [companyId, left, inv.id]); left = 0; }
+    }
+  }
+  if (pv.total <= 0) {   // fully covered by credit: activate without a provider payment
+    await plat("update platform_invoices set provider_ref=$2, description=description||' (paid by credit)' where id=$1", [inv.id, "credit_" + inv.id]);
+    await settleInvoiceByOrder("credit_" + inv.id, "credit", true);
+    return { invoiceId: inv.id as string, orderId: "credit_" + inv.id, total: 0, keyId: undefined, provider: "credit", number: num };
+  }
   const order = await createProviderOrder(inv.id, pv.total, num);
   await plat("update platform_invoices set provider_ref=$2 where id=$1", [inv.id, order.id]);
   await auditPlat({ userId, companyId }, "billing.checkout_started", "platform_invoice", inv.id, { total: pv.total, cycle });

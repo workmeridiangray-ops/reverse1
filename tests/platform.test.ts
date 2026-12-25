@@ -150,3 +150,23 @@ describe("notifications, downgrade and trial rules", () => {
     await expect(bill.startCheckout(cid, starter.version_id, "yearly", undefined, uid)).rejects.toThrow(/Downgrades take effect at renewal|Reduce usage/);
   });
 });
+
+describe("credits", () => {
+  it("applies credit notes to the next invoice; a fully covered invoice activates without a provider payment", async () => {
+    const { seedCompany } = await import("./helpers");
+    const w = await seedCompany("credits"); const uid = w.userId;
+    await plat("update companies set billing_email='credits@t.test' where id=$1", [w.companyId]);
+    const plans = await bill.currentPlanVersions(); const starter = plans.find((p) => p.code === "starter");
+    await plat("insert into credits(company_id,amount_paise,reason) values ($1,100000,'Goodwill')", [w.companyId]);
+    const part = await bill.startCheckout(w.companyId, starter.version_id, "monthly", undefined, uid);
+    expect(part.total).toBe(Math.round((499900 - 100000) * 1.18));                                  // credit reduces the net before GST
+    expect((await plat("select count(*)::int n from credits where company_id=$1 and applied_invoice_id is not null", [w.companyId])).rows[0].n).toBe(1);
+    await plat("insert into credits(company_id,amount_paise,reason) values ($1,900000,'Large credit')", [w.companyId]);
+    const full = await bill.startCheckout(w.companyId, starter.version_id, "monthly", undefined, uid);
+    expect(full.provider).toBe("credit"); expect(full.total).toBe(0);
+    expect((await plat("select status from platform_invoices where id=$1", [full.invoiceId])).rows[0].status).toBe("paid");
+    const left = Number((await plat("select coalesce(sum(amount_paise),0) s from credits where company_id=$1 and applied_invoice_id is null", [w.companyId])).rows[0].s);
+    expect(left).toBe(900000 - 499900);                                                              // remainder stays available
+    expect(left).toBeGreaterThan(0);
+  });
+});

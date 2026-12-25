@@ -2,7 +2,8 @@ import { requirePlatform } from "@/lib/server/auth";
 import { plat } from "@/lib/server/db";
 import { Page, DataTable, Filters, Badge, Card, Field, Grid, Hidden, date } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
-import { setCompanyStatus, extendTrial, requestSupportAccess } from "../actions";
+import { setCompanyStatus, extendTrial, requestSupportAccess, saveEntitlement, grantCredit } from "../actions";
+import Link from "next/link";
 export const metadata = { title: "Businesses" };
 export default async function P({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   await requirePlatform("support", "billing"); const sp = await searchParams; const p: unknown[] = []; let w = "true"; if (sp.q) { p.push(`%${sp.q}%`); w = "(c.name ilike $1 or c.billing_email ilike $1)"; }
@@ -14,6 +15,9 @@ export default async function P({ searchParams }: { searchParams: Promise<Record
       <details className="mt-2"><summary className="cursor-pointer text-sm text-brand">Account actions</summary><div className="mt-3 grid gap-3 lg:grid-cols-3">
         <ActionForm action={setCompanyStatus} submit="Apply status" small><Hidden name="id" value={c.id} /><Field label="Status" name="status" required options={["active", "suspended", "trial", "closed"].map((x) => ({ value: x, label: x }))} /><Field label="Reason (audited)" name="reason" required className="mt-2" /></ActionForm>
         <ActionForm action={extendTrial} submit="Extend trial" small secondary><Hidden name="id" value={c.id} /><Field label="Days" name="days" type="number" required /><Field label="Reason" name="reason" className="mt-2" /></ActionForm>
+        <ActionForm action={saveEntitlement} submit="Save extra limits" small secondary><Hidden name="id" value={c.id} /><Grid cols={3}><Field label="+Users" name="users" type="number" defaultValue="0" /><Field label="+Plants" name="plants" type="number" defaultValue="0" /><Field label="+Items" name="items" type="number" defaultValue="0" /></Grid><Field label="Reason" name="reason" required className="mt-2" /></ActionForm>
+        <ActionForm action={grantCredit} submit="Add credit" small secondary><Hidden name="id" value={c.id} /><Field label="Amount (₹)" name="amount" required /><Field label="Reason" name="reason" required className="mt-2" /></ActionForm>
+        <div className="text-sm"><Link className="text-brand underline" href={`/admin/access/${c.id}`}>Open support view</Link><p className="text-xs text-muted">Works only after the owner approves your request.</p></div>
         <ActionForm action={requestSupportAccess} submit="Request support access" small secondary><Hidden name="company" value={c.id} /><Field label="Why do you need access?" name="reason" required /></ActionForm></div></details></Card>)}</div></Page>;
 }
 void Grid;
