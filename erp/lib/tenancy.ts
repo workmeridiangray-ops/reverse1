@@ -22,7 +22,7 @@ export const DEFAULT_ACCOUNTS: Array<[string, string, string, string | null]> = 
 const SEQUENCES: Record<string, string> = {
   quote: "QT", sales_order: "SO", purchase_request: "PR", purchase_order: "PO", goods_receipt: "GRN", supplier_bill: "BILL",
   dispatch: "DN", customer_return: "RET", invoice: "INV", credit_note: "CN", receipt: "RCT", supplier_payment: "PAY",
-  journal: "JV", transfer: "TRF", stock_count: "CNT", expense: "EXP", supplier_return: "SRT", asset_ticket: "TKT",
+  journal: "JV", transfer: "TRF", stock_count: "CNT", expense: "EXP", supplier_return: "SRT", asset_ticket: "TKT", enquiry: "ENQ", rfq: "RFQ", pick_list: "PICK",
 };
 
 /** Seeds roles, chart of accounts, tax codes, numbering, financial periods for a new company. */

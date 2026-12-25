@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireTenant } from "@/lib/auth/session";
 import { withTenantSystem } from "@/lib/db";
+import { SavedViews } from "@/components/SavedViews";
 import { PageHead, Badge, Empty, Pager } from "@/components/ui";
 import { Filters } from "@/components/Filters";
 import { paging, like, sp1, pages, type SP } from "@/lib/list";
@@ -14,6 +15,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
     return { total: Number((await db.query(`select count(*) c ${from}`, a)).rows[0].c), rows: (await db.query(`select i.*, c.name customer ${from} order by i.issue_date desc, i.number desc limit ${limit} offset ${offset}`, a)).rows };
   });
   return (<><PageHead title="Customer invoices" crumbs={[["Finance"], ["Invoices"]]} sub="Invoices are raised from sales orders once goods are dispatched." />
+    <SavedViews tenantId={ctx.tenant.id} userId={ctx.user.id} scope="/app/finance/invoices" current={new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}) }).toString()} />
     <Filters action="/app/finance/invoices" q={q} status={status} statuses={["posted", "partially_paid", "paid", "overdue"]} />
     <div className="card flush">{d.rows.length === 0 ? <Empty title="No invoices">Open a dispatched order and choose “Create invoice”.</Empty> :
       <div className="tablewrap"><table className="stack-sm"><thead><tr><th>Invoice</th><th>Customer</th><th>Issued</th><th>Due</th><th>Status</th><th className="num">Total</th><th className="num">Balance</th></tr></thead><tbody>

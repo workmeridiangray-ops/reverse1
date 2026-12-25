@@ -6,6 +6,7 @@ import { PageHead, Badge, Alert } from "@/components/ui";
 import { ActionForm, Field } from "@/components/ActionForm";
 import { StatusButton } from "@/components/StatusButton";
 import { confirmOrderAction, amendOrderAction, cancelOrderAction, raisePRAction } from "../../actions";
+import { createPickAction } from "../../../extras-actions";
 import { dispatchAction, requestReturnAction } from "../../../fulfilment/actions";
 import { invoiceAction } from "../../../finance/actions";
 import { formatMoney, formatQty, inputQty } from "@/lib/money";
@@ -40,6 +41,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
     <div className="card flush tablewrap"><table><thead><tr><th>#</th><th>Item</th><th className="num">Ordered</th><th className="num">Reserved</th><th className="num">Short</th><th className="num">Dispatched</th><th className="num">Invoiced</th><th className="num">Returned</th><th className="num">Total</th></tr></thead><tbody>
       {d.lines.map((l: any) => { const sh = l.kind === "goods" ? Math.max(0, l.qty - l.reserved_qty - l.dispatched_qty) : 0; return <tr key={l.id}><td>{l.line_no}</td><td>{l.sku} — {l.name}</td><td className="num">{formatQty(l.qty)}</td><td className="num">{formatQty(l.reserved_qty)}</td><td className="num">{sh > 0 ? <span className="badge warn">{formatQty(sh)}</span> : "—"}</td><td className="num">{formatQty(l.dispatched_qty)}</td><td className="num">{formatQty(l.invoiced_qty)}</td><td className="num">{formatQty(l.returned_qty)}</td><td className="num">{formatMoney(l.total_paise)}</td></tr>; })}</tbody>
       <tfoot><tr><td colSpan={8}>Order total (incl. tax {formatMoney(o.tax_paise)})</td><td className="num">{formatMoney(o.total_paise)}</td></tr></tfoot></table></div>
+    {canDispatch && <p><StatusButton action={createPickAction.bind(null, id)} label="Create pick list" /></p>}
     {canDispatch && <details className="drawer"><summary>Dispatch goods</summary><div><p className="muted small">Only reserved stock can be dispatched. Enter what is leaving now; partial dispatch is fine.</p>
       <ActionForm action={dispatchAction.bind(null, id)} submit="Post dispatch"><div className="grid g2"><Field name="carrier" label="Carrier" /><Field name="tracking" label="Tracking / LR number" /></div>
         {d.lines.filter((l: any) => l.reserved_qty > 0).map((l: any) => <Field key={l.id} name={`qty_${l.id}`} label={`${l.name} — reserved ${formatQty(l.reserved_qty)}`} defaultValue={inputQty(l.reserved_qty)} />)}</ActionForm></div></details>}

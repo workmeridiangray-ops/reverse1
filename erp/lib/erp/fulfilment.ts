@@ -14,6 +14,9 @@ export async function dispatchOrder(db: Db, ctx: TCtx, orderId: string, items: {
   const o = (await db.query("select * from sales_orders where id=$1 for update", [orderId])).rows[0];
   if (!o) throw new UserError("Order not found");
   if (!["confirmed", "partially_fulfilled"].includes(o.status)) throw new UserError(`A ${o.status.replace("_", " ")} order cannot be dispatched${o.status === "credit_hold" ? " until the credit hold is released" : ""}.`);
+  const must = (await db.query("select (setup->>'require_pick_pack')::boolean r from tenants where id=$1", [ctx.tenant.id])).rows[0]?.r;
+  const pl = must ? (await db.query("select id from pick_lists where order_id=$1 and status='packed' order by created_at limit 1 for update", [orderId])).rows[0] : null;
+  if (must && !pl) throw new UserError("This company requires picking and packing first: create a pick list on the order and mark it packed.");
   const todo = items.filter((x) => x.qty > 0);
   if (!todo.length) throw new UserError("Enter a dispatch quantity for at least one line.");
   const number = await num(db, ctx.tenant.id, "dispatch");
@@ -36,6 +39,7 @@ export async function dispatchOrder(db: Db, ctx: TCtx, orderId: string, items: {
       lines: [{ account: "cogs", debit: cogs, branchId: o.branch_id }, { account: "inventory", credit: cogs, branchId: o.branch_id }] });
     await db.query("update dispatches set journal_id=$2 where id=$1", [d, j]);
   }
+  if (pl) await db.query("update pick_lists set status='dispatched' where id=$1", [pl.id]);
   await refreshFulfilmentStatus(db, orderId);
   await audit(db, { tenantId: ctx.tenant.id, actorUserId: ctx.user.id, action: "dispatch.posted", entityType: "dispatch", entityId: d, detail: { number, cogs } });
   return { id: d, number };

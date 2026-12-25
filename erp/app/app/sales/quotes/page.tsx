@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireTenant } from "@/lib/auth/session";
 import { withTenantSystem } from "@/lib/db";
+import { SavedViews } from "@/components/SavedViews";
 import { PageHead, Badge, Empty, Pager } from "@/components/ui";
 import { Filters } from "@/components/Filters";
 import { paging, like, sp1, pages, type SP } from "@/lib/list";
@@ -18,6 +19,7 @@ export default async function Quotes({ searchParams }: { searchParams: Promise<S
     return { total: Number((await db.query(`select count(*) c ${from}`, a)).rows[0].c), rows: (await db.query(`select q.*, c.name customer ${from} order by q.created_at desc limit ${limit} offset ${offset}`, a)).rows };
   });
   return (<><PageHead title="Quotations" crumbs={[["Sales"], ["Quotations"]]}>{ctx.perms.has("sales.create") && <Link className="btn primary" href="/app/sales/quotes/new">New quotation</Link>}</PageHead>
+    <SavedViews tenantId={ctx.tenant.id} userId={ctx.user.id} scope="/app/sales/quotes" current={new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}) }).toString()} />
     <Filters action="/app/sales/quotes" q={q} status={status} statuses={ST} />
     <div className="card flush">{d.rows.length === 0 ? <Empty title="No quotations" action={ctx.perms.has("sales.create") ? <Link className="btn primary" href="/app/sales/quotes/new">Create the first quotation</Link> : undefined}>Quotations you create appear here.</Empty> :
       <div className="tablewrap"><table className="stack-sm"><thead><tr><th>Number</th><th>Customer</th><th>Status</th><th>Valid until</th><th className="num">Total</th></tr></thead><tbody>

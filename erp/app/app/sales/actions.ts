@@ -13,6 +13,7 @@ export async function createQuoteAction(_p: ActionResult | null, form: FormData)
     const f = formObj(form); need(f.customer_id, "Customer", "customer_id"); need(f.branch_id, "Branch", "branch_id");
     const lines = await resolveLines(db, ctx.tenant.id, readLines(form), { kind: "sale", customerId: f.customer_id });
     const q = await createQuote(db, ctx, { customerId: f.customer_id, branchId: f.branch_id, validUntil: f.valid_until, notes: f.notes, lines });
+    if (f.enquiry_id) await db.query("update enquiries set status='quoted', quote_id=$2 where id=$1 and tenant_id=$3", [f.enquiry_id, q.id, ctx.tenant.id]);
     return { ok: true, message: `Quotation ${q.number} saved as draft.`, redirectTo: `/app/sales/quotes/${q.id}` };
   });
 }

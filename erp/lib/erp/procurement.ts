@@ -175,6 +175,7 @@ export async function receiveGoods(db: Db, ctx: TCtx, orderId: string, items: { 
   const j = await postJournal(db, { tenantId: ctx.tenant.id, userId: ctx.user.id, date: today(), memo: `Goods receipt ${number}`, sourceType: "goods_receipt", sourceId: grn,
     lines: [{ account: "inventory", debit: value }, { account: "grni", credit: value }] });
   await db.query("update goods_receipts set journal_id=$2 where id=$1", [grn, j]);
+  await db.query("insert into putaways(tenant_id,receipt_id) values ($1,$2)", [ctx.tenant.id, grn]);
   const left = (await db.query("select sum(qty - received_qty) s from purchase_order_lines where order_id=$1", [orderId])).rows[0].s;
   await db.query("update purchase_orders set status=$2 where id=$1", [orderId, Number(left) === 0 ? "received" : "partially_received"]);
   await audit(db, { tenantId: ctx.tenant.id, actorUserId: ctx.user.id, action: "grn.posted", entityType: "goods_receipt", entityId: grn, detail: { number, value } });
@@ -206,7 +207,8 @@ export interface MatchTolerance { qtyBps: number; priceBps: number }
 export const DEFAULT_TOLERANCE: MatchTolerance = { qtyBps: 0, priceBps: 200 };
 
 export async function recordBill(db: Db, ctx: TCtx, i: { orderId: string; supplierRef: string; billDate: string; dueDate?: string; lines: { poLineId: string; qty: number; unitCostPaise: number }[]; tolerance?: MatchTolerance }) {
-  const tol = i.tolerance ?? DEFAULT_TOLERANCE;
+  const cfg = (await db.query("select setup->'match_tolerance' t from tenants where id=$1", [ctx.tenant.id])).rows[0]?.t;
+  const tol = i.tolerance ?? (cfg ? { qtyBps: Number(cfg.qtyBps) || 0, priceBps: Number(cfg.priceBps) || 0 } : DEFAULT_TOLERANCE);
   const po = (await db.query("select * from purchase_orders where id=$1 for update", [i.orderId])).rows[0];
   if (!po) throw new UserError("Purchase order not found");
   const sup = (await db.query("select * from suppliers where id=$1", [po.supplier_id])).rows[0];

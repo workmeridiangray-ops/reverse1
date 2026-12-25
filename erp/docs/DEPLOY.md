@@ -27,12 +27,17 @@ First platform owner: `PLATFORM_OWNER_EMAIL=… PLATFORM_OWNER_PASSWORD=… DATA
 `GET /api/health` → 200 `{status:"ok",database:"up",deadJobs,stuckJobs}` or 503. Alert on non-200, `deadJobs>0`, `stuckJobs>0`. Logs are stdout/stderr (JSON-free, one line per event; errors include a digest). Failed jobs and webhook events are listed in Platform → Jobs / Payments.
 
 ## Backup and restore
-Nightly `pg_dump -Fc ledgerline > ledgerline-$(date +%F).dump` (file attachments live in the database, so one dump is complete) plus WAL archiving/PITR if the RPO must be < 24 h. Keep 35 days. **Restore test (do quarterly):**
+**Important:** every table has FORCED row-level security, so `pg_dump` as the table owner fails (and would silently dump nothing under some setups). Create a dedicated backup role: `CREATE ROLE erp_backup LOGIN PASSWORD '…' BYPASSRLS;` (hosted Postgres without superuser: use the provider's managed backups/PITR, which bypass RLS). Use it only for backups; never for the app.
+
+Nightly `pg_dump -Fc "$BACKUP_URL" > ledgerline-$(date +%F).dump` (file attachments live in the database, so one dump is complete) plus WAL archiving/PITR if the RPO must be < 24 h. Keep 35 days. **Restore test (do quarterly): `BACKUP_URL=… scripts/restore-drill.sh`** (dumps, restores into a scratch DB, compares row counts, verifies every posted journal balances). Manual equivalent:
 ```bash
 createdb -O erp_owner restore_check && pg_restore -d restore_check ledgerline-YYYY-MM-DD.dump
 psql restore_check -c "select count(*) from journals" && DATABASE_URL=…/restore_check npm test -- tests/isolation.test.ts   # sanity
 ```
-Recovery targets (RPO/RTO) and launch-volume load targets are business decisions not yet agreed — set them before promising SLAs.
+Recovery targets (RPO/RTO) and launch-volume load targets are business decisions not yet agreed — set them before promising SLAs. A load-test script is provided: `LOAD_CONCURRENCY=20 LOAD_SECONDS=30 API_KEY=llk_… npx tsx scripts/loadtest.ts`.
+
+## Upload scanning
+Set `CLAMAV_HOST` (and `CLAMAV_PORT`, default 3310) to a clamd instance; uploads are then scanned before storage and **rejected if the scanner is unreachable**. Without it, uploads are limited to PDF/PNG/JPG/CSV by extension, size (5 MB) and file signature only.
 
 ## Rollback
 Keep the previous build artefact. Migrations are forward-only and additive; to roll back code, redeploy the previous build (schema stays compatible). For a bad migration restore from the pre-deploy dump.

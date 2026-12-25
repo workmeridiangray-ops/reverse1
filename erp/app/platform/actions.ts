@@ -62,3 +62,21 @@ export async function closeTenantAction(id: string, _p: ActionResult | null, f: 
   const us = (await db.query("select user_id from memberships where tenant_id=$1", [id])).rows; const { revokeUserSessions } = await import("@/lib/auth/session"); for (const u of us) await revokeUserSessions(db, u.user_id, id);
   await audit(db, { tenantId: id, actorUserId: c.user.id, actorLabel: label(c), action: "platform.tenant_closed", reason: "closure confirmed" }); return { ok: true, message: "Company closed. Data deletion follows the retention schedule." };
 }); }
+
+export async function openIncidentAction(_p: ActionResult | null, f: FormData): Promise<ActionResult> {
+  return run(["tech", "support"], f, async (c, db, o) => {
+    if (!o.title) throw new UserError("Title is required.", { title: "Required" }); if (!["minor", "major", "critical"].includes(o.severity)) throw new UserError("Choose a severity.");
+    await db.query("insert into incidents(title,severity,owner_user_id,update_note) values ($1,$2,$3,$4)", [o.title, o.severity, c.user.id, o.note || null]);
+    await audit(db, { actorUserId: c.user.id, actorLabel: label(c), action: "platform.incident_opened", detail: { title: o.title, severity: o.severity } }); return { ok: true, message: "Incident opened; you are the owner." };
+  });
+}
+export async function updateIncidentAction(id: string, _p: ActionResult | null, f: FormData): Promise<ActionResult> {
+  return run(["tech", "support"], f, async (c, db, o) => {
+    if (!["investigating", "identified", "monitoring", "resolved"].includes(o.status)) throw new UserError("Choose a status.");
+    await db.query("update incidents set status=$2, update_note=$3, resolved_at=case when $2='resolved' then now() end where id=$1", [id, o.status, o.note || null]);
+    await audit(db, { actorUserId: c.user.id, actorLabel: label(c), action: "platform.incident_updated", entityId: id, detail: { status: o.status } }); return { ok: true, message: "Incident updated." };
+  });
+}
+export async function resolveDeletionFailureAction(id: string): Promise<ActionResult> {
+  return run(["tech"], null, async (c, db) => { await db.query("update deletion_failures set resolved=true where id=$1", [id]); await audit(db, { actorUserId: c.user.id, actorLabel: label(c), action: "platform.deletion_failure_resolved", entityId: id }); });
+}
