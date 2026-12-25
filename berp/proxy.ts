@@ -4,7 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 const PUBLIC = ["/", "/pricing", "/login", "/signup", "/forgot", "/invite", "/auth/confirm", "/features", "/solutions", "/contact", "/status", "/robots.txt"];
 
 /** Refreshes the session cookie; sends signed-out visitors to /login for anything under /app, /platform, /workspaces. */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const sb = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {

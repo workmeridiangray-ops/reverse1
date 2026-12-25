@@ -32,6 +32,7 @@ PIDS+=($!)
 sleep 3
 export E2E_BASE="http://127.0.0.1:$WEB" E2E_API="http://127.0.0.1:$API" E2E_ANON="$NEXT_PUBLIC_SUPABASE_ANON_KEY" E2E_OUT="${E2E_OUT:-$DIR}"; mkdir -p "$E2E_OUT"
 # The two journeys use separate companies, so they run side by side.
+if [ -n "${E2E_SCRIPT:-}" ]; then node "$E2E_SCRIPT"; exit; fi # one-off scripts against the same stack
 J=0; node scripts/e2e/journey.mjs >"$E2E_OUT/journey.log" 2>&1 & A=$!
 node scripts/e2e/journey-more.mjs >"$E2E_OUT/more.log" 2>&1 & B=$!
 wait $A || J=1; wait $B || J=1
