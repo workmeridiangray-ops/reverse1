@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server"; import { asSystem, run, type Tx } from "./db"; import { hashKey } from "./data-actions"; import { rateLimit } from "./ratelimit";
+import { NextResponse } from "next/server"; import { asSystem, run, type Tx } from "./db"; import { hashKey } from "./data-core"; import { rateLimit } from "./ratelimit";
 /** Bearer-key authentication for /api/v1. Keys are stored hashed, scoped, revocable and rate-limited; every request runs inside the key's tenant (RLS). */
 export async function withApiKey(req: Request, scope: string, fn: (tx: Tx, url: URL) => Promise<unknown>) {
   const m = /^Bearer (crk_[\w-]{20,})$/.exec(req.headers.get("authorization") ?? ""); if (!m) return NextResponse.json({ error: "missing or malformed API key" }, { status: 401 });

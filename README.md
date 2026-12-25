@@ -31,12 +31,13 @@ Demo logins (password `Demo-Pass-123`): `owner@`, `registrar@`, `admissions@`, `
 ## Tests
 ```bash
 npm run typecheck
-npm test                    # 44 unit (rules, tokens/contrast, TOTP) + 24 database tests (isolation, concurrency, billing lifecycle)
+npm test                    # 44 unit + 33 database tests (isolation, concurrency, billing lifecycle, room-booking exclusion, new-table RLS, CSV/URL guards)
 # Browser journeys need the app running with APP_ENV=staging (see scripts/dev-server.sh):
 npm run build && scripts/dev-server.sh &
 node tests/e2e/auth.mjs     # sign-up → verify → sign-in → reset → sign-out           (15 steps)
 node tests/e2e/core.mjs     # admissions → registration → teaching → results → fees → isolation (36 steps)
 node tests/e2e/platform.mjs # billing, webhooks, read-only, suspension, admin, jobs   (15 steps)
+node tests/e2e/modules.mjs  # public application, reports, API keys + isolation, support access, guardians, documents (13 steps)
 node tests/e2e/a11y.mjs     # axe WCAG 2 A/AA + no horizontal overflow, desktop and 375px phone
 ```
 CI (`.github/workflows/ci.yml`) runs all of the above against a Postgres service.

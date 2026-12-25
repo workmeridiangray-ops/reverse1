@@ -1,0 +1,9 @@
+import { notFound } from "next/navigation"; import { PageHeader } from "@/components/ui/Layout"; import { dbCtx, requireTenant } from "@/lib/auth/session"; import { run } from "@/lib/db";
+export const metadata = { title: "ID card" }; export const dynamic = "force-dynamic";
+export default async function IdCard({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params; const a = await requireTenant("students.read");
+  const s = await run(dbCtx(a), (tx) => tx.maybe<{ student_no: string; full_name: string; programme: string | null; batch: string | null; status: string }>("select s.student_no, s.full_name, p.name as programme, b.name as batch, s.status from students s left join enrolments e on e.student_id=s.id and e.status in ('active','deferred') left join programmes p on p.id=e.programme_id left join batches b on b.id=e.batch_id where s.id=$1 limit 1", [id])); if (!s) notFound();
+  return (<><div className="print:hidden"><PageHeader title="ID card" description="Use your browser’s Print to produce a card. Card validity is shown; the photo is not stored on this card." back={{ href: `/app/students/${id}`, label: "Student" }} /></div>
+    <div className="mx-auto w-[340px] rounded-xl border-2 border-brand-700 bg-white p-5 text-center print:border-black"><p className="text-sm font-semibold uppercase tracking-wide text-brand-700">{a.workspace.name}</p><div className="mx-auto my-4 flex h-24 w-24 items-center justify-center rounded-full bg-sunken text-3xl font-bold text-ink-500" aria-hidden="true">{s.full_name.slice(0, 1)}</div>
+      <p className="text-lg font-bold">{s.full_name}</p><p className="font-mono">{s.student_no}</p><p className="text-sm">{s.programme ?? "—"}{s.batch ? ` · ${s.batch}` : ""}</p><p className="mt-3 text-xs text-ink-500">{s.status === "active" ? "Valid while enrolled" : `Status: ${s.status}`}</p></div></>);
+}

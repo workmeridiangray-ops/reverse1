@@ -1,12 +1,5 @@
 "use server";
-import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { transcriptData } from "./assessment"; import { duesFor } from "./fees"; import { notifyUser } from "./notify";
-/** Facts the review is based on — computed from published results only, never typed in. */
-export async function academicStanding(tx: import("./db").Tx, studentId: string) {
-  const t = await transcriptData(tx, studentId); const blockers: string[] = [];
-  const open = t.rows.filter((r) => ["fail", "incomplete", "withheld", "absent"].includes(r.outcome)); const failed = open.filter((r) => r.outcome === "fail" || r.outcome === "absent").map((r) => r.code); const pending = open.filter((r) => ["incomplete", "withheld"].includes(r.outcome)).map((r) => r.code);
-  const passed = new Set(t.rows.filter((r) => r.outcome === "pass").map((r) => r.code)); const backlogs = [...new Set(failed)].filter((c) => !passed.has(c));
-  return { cgpa: t.cgpa, credits: t.credits, backlogs, pending, rows: t.rows.length, blockers };
-}
+import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { academicStanding, graduationBlockers } from "./standing"; import { notifyUser } from "./notify";
 export const decideProgression = tenantAction({ perm: ["progression.decide"], schema: z.object({ student_id: zs.uuid, term_id: zs.uuid, decision: z.enum(["promote", "hold", "repeat_term", "detain"]), reason: zs.opt(500) }), handler: async ({ a, tx, input, audit }) => {
   const st = await academicStanding(tx, input.student_id);
   if (input.decision === "promote" && st.pending.length) throw new UserError(`Cannot promote: results are incomplete or withheld for ${st.pending.join(", ")}.`, { decision: "Pending results." });
@@ -15,14 +8,6 @@ export const decideProgression = tenantAction({ perm: ["progression.decide"], sc
   await tx.exec("insert into progression_decisions(tenant_id, student_id, term_id, decision, reason, decided_by) values ($1,$2,$3,$4,$5,$6) on conflict (student_id, term_id) do update set decision=excluded.decision, reason=excluded.reason, decided_by=excluded.decided_by, created_at=now()", [a.workspace.id, input.student_id, input.term_id, input.decision, input.reason ?? null, a.user.id]);
   const u = await tx.maybe<{ user_id: string }>("select user_id from memberships where student_id=$1 and status='active'", [input.student_id]); if (u) await notifyUser(tx, a.workspace.id, u.user_id, `Progression decision: ${input.decision.replace("_", " ")}`, input.reason, "/app/portal");
   await audit("progression.decided", "student", input.student_id, { term: input.term_id, decision: input.decision }, input.reason); return { message: "Decision recorded." }; } });
-export async function graduationBlockers(tx: import("./db").Tx, studentId: string, enrolmentId: string) {
-  const e = await tx.one<{ credits_required: number }>("select p.credits_required from enrolments e join programmes p on p.id=e.programme_id where e.id=$1", [enrolmentId]); const st = await academicStanding(tx, studentId); const b: string[] = [];
-  if (st.credits < e.credits_required) b.push(`Credits earned ${st.credits} of ${e.credits_required} required.`); if (st.backlogs.length) b.push(`Backlogs: ${st.backlogs.join(", ")}.`); if (st.pending.length) b.push(`Pending or withheld results: ${st.pending.join(", ")}.`);
-  const dues = await duesFor(tx, studentId); if (dues > 0) b.push(`Outstanding fees ₹${(dues / 100).toLocaleString("en-IN")}.`);
-  const loans = (await tx.one<{ n: number }>("select count(*)::int n from library_loans where student_id=$1 and (returned_on is null or (fine_minor>0 and not fine_paid))", [studentId])).n; if (loans) b.push(`${loans} library item(s) or fine(s) not cleared.`);
-  const hostel = (await tx.one<{ n: number }>("select count(*)::int n from hostel_allocations where student_id=$1 and status='approved'", [studentId])).n; if (hostel) b.push("Hostel room not vacated.");
-  return { blockers: b, cgpa: st.cgpa, credits: st.credits };
-}
 /** Step 1 — registrar opens a review; the system records facts and blockers. */
 export const openGraduationReview = tenantAction({ perm: ["progression.decide"], schema: z.object({ student_id: zs.uuid }), handler: async ({ a, tx, input, audit }) => {
   const en = await tx.maybe<{ id: string }>("select id from enrolments where student_id=$1 and status='active' order by starts_on desc limit 1", [input.student_id]); if (!en) throw new UserError("This student has no active enrolment.");

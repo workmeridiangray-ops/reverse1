@@ -1,7 +1,6 @@
 "use server";
 import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { notifyUser } from "./notify"; import { transcriptData } from "./assessment";
-/** Library fine: ₹5 per overdue day (500 paise). Institution-specific rates are not configurable yet. */
-export const FINE_PER_DAY_MINOR = 500;
+import { FINE_PER_DAY_MINOR } from "./campus-consts";
 async function studentByNo(tx: import("./db").Tx, no: string) { const s = await tx.maybe<{ id: string; full_name: string; status: string }>("select id, full_name, status from students where upper(student_no)=upper($1)", [no.trim()]); if (!s) throw new UserError(`No student with number “${no}”.`, { student_no: "Not found." }); return s; }
 export const issueBook = tenantAction({ perm: ["campus.manage"], schema: z.object({ item_id: zs.uuid, student_no: zs.str(40), days: zs.int(1, 120) }), handler: async ({ a, tx, input, audit }) => {
   const s = await studentByNo(tx, input.student_no); if (s.status !== "active") throw new UserError(`${s.full_name} is not an active student.`, { student_no: "Not active." });

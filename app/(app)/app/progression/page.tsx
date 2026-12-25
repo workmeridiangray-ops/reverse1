@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/Badge"; import { ActionForm } from "@/components/ui/Form"; import { Alert, Card, EmptyState, PageHeader, Tabs } from "@/components/ui/Layout"; import { SubmitButton } from "@/components/ui/SubmitButton"; import { Table, Td, Th } from "@/components/ui/Table"; import { SelectField } from "@/components/ui/Field";
-import { can, dbCtx, requireTenant } from "@/lib/auth/session"; import { run } from "@/lib/db"; import { academicStanding, approveGraduation, awardGraduation, decideProgression, openGraduationReview } from "@/lib/progression-actions";
+import { can, dbCtx, requireTenant } from "@/lib/auth/session"; import { run } from "@/lib/db"; import { academicStanding } from "@/lib/standing"; import { approveGraduation, awardGraduation, decideProgression, openGraduationReview } from "@/lib/progression-actions";
 export const metadata = { title: "Progression & graduation" }; export const dynamic = "force-dynamic";
 export default async function Progression({ searchParams }: { searchParams: Promise<{ tab?: string; term?: string }> }) {
   const a = await requireTenant("progression.decide", "results.approve"); const sp = await searchParams; const tab = sp.tab ?? "progression"; const decide = can(a, "progression.decide"), approve = can(a, "results.approve");

@@ -1,14 +1,6 @@
 "use server";
-import { createHash, randomBytes } from "node:crypto"; import { lookup } from "node:dns/promises"; import { isIP } from "node:net";
+import { randomBytes } from "node:crypto"; import { API_SCOPES, KINDS, WEBHOOK_EVENTS, assertPublicUrl, hashKey, parseCsv } from "./data-core";
 import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { assertWithin } from "./tenants"; import { enqueue } from "./jobs";
-/** Minimal RFC-4180 CSV parser (quotes, escaped quotes, CRLF). Returns header + rows of strings. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = []; let row: string[] = [], cur = "", q = false; const t = text.replace(/^\uFEFF/, "");
-  for (let i = 0; i < t.length; i++) { const c = t[i]!; if (q) { if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"') q = true; else if (c === ",") { row.push(cur); cur = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && t[i + 1] === "\n") i++; row.push(cur); cur = ""; if (row.some((x) => x.trim() !== "")) rows.push(row); row = []; } else cur += c; }
-  row.push(cur); if (row.some((x) => x.trim() !== "")) rows.push(row); return rows;
-}
-const KINDS = { students: ["student_no", "full_name", "email", "dob", "programme_code", "batch_name"], courses: ["code", "title", "department_code", "credits", "kind"], opening_balances: ["student_no", "amount_rupees", "note"] } as const;
-export const IMPORT_TEMPLATES = KINDS;
 type Row = { n: number; v: Record<string, string>; error: string | null };
 async function validate(tx: import("./db").Tx, kind: keyof typeof KINDS, data: Row[]) {
   const seen = new Set<string>();
@@ -41,9 +33,6 @@ export const commitImport = tenantAction({ perm: ["data.import"], schema: z.obje
     done++; }
   await tx.exec("update import_jobs set status='committed', ok_rows=$2, error_rows=$3, committed_at=now() where id=$1", [input.id, done, j.rows.length - done]); await audit("import.committed", "import", input.id, { kind: j.kind, imported: done, skipped: j.rows.length - done }); return { message: `Imported ${done} row(s); ${j.rows.length - done} skipped.`, redirect: "/app/data?tab=import" }; } });
 export const cancelImport = tenantAction({ perm: ["data.import"], schema: z.object({ id: zs.uuid }), handler: async ({ tx, input }) => { await tx.exec("update import_jobs set status='cancelled' where id=$1 and status='previewed'", [input.id]); return { message: "Import cancelled.", redirect: "/app/data?tab=import" }; } });
-// ---- API keys -----------------------------------------------------------------------------------------------------
-export const API_SCOPES = ["students:read", "courses:read", "results:read"] as const;
-export const hashKey = (k: string) => createHash("sha256").update(k).digest("hex");
 export const createApiKey = tenantAction({ perm: ["integrations.manage"], schema: z.object({ name: zs.str(80) }), handler: async ({ a, tx, input, fd, audit }) => {
   const scopes = API_SCOPES.filter((s) => fd.get(`scope_${s}`)); if (!scopes.length) throw new UserError("Choose at least one scope.", { name: "Choose a scope below." });
   if ((await tx.one<{ n: number }>("select count(*)::int n from api_keys where revoked_at is null")).n >= 10) throw new UserError("You can have up to 10 active API keys. Revoke one first.");
@@ -51,11 +40,6 @@ export const createApiKey = tenantAction({ perm: ["integrations.manage"], schema
   await audit("apikey.created", "apikey", undefined, { name: input.name, scopes }); return { message: `Copy this key now — it will not be shown again: ${raw}` }; } });
 export const revokeApiKey = tenantAction({ perm: ["integrations.manage"], schema: z.object({ id: zs.uuid }), handler: async ({ tx, input, audit }) => { await tx.exec("update api_keys set revoked_at=now() where id=$1 and revoked_at is null", [input.id]); await audit("apikey.revoked", "apikey", input.id); return { message: "Key revoked. It stops working immediately." }; } });
 // ---- Webhook endpoints (SSRF-guarded) -------------------------------------------------------------------------------
-export const WEBHOOK_EVENTS = ["student.enrolled", "registration.created", "results.published", "fee.payment_received"] as const;
-function privateIp(ip: string): boolean { if (isIP(ip) === 6) return /^(::1|fc|fd|fe80)/i.test(ip) || ip === "::"; const [a, b] = ip.split(".").map(Number) as [number, number]; return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127); }
-export async function assertPublicUrl(url: string) { let u: URL; try { u = new URL(url); } catch { throw new UserError("Enter a valid URL.", { url: "Invalid URL." }); }
-  if (u.protocol !== "https:" && process.env.NODE_ENV === "production") throw new UserError("Webhook URLs must use https.", { url: "Use https." }); if (!/^https?:$/.test(u.protocol)) throw new UserError("Only http(s) URLs are allowed.", { url: "Use https." });
-  if (process.env.NODE_ENV === "production" || process.env.WEBHOOK_BLOCK_PRIVATE === "1") { const ips = isIP(u.hostname) ? [u.hostname] : (await lookup(u.hostname, { all: true }).catch(() => [])).map((x) => x.address); if (!ips.length || ips.some(privateIp)) throw new UserError("That address is not reachable from the public internet.", { url: "Private or unresolvable address." }); } }
 export const createWebhook = tenantAction({ perm: ["integrations.manage"], schema: z.object({ url: zs.str(300) }), handler: async ({ a, tx, input, fd, audit }) => {
   await assertPublicUrl(input.url); const events = WEBHOOK_EVENTS.filter((e) => fd.get(`ev_${e}`)); if ((await tx.one<{ n: number }>("select count(*)::int n from webhook_endpoints where active")).n >= 5) throw new UserError("Up to 5 active webhook endpoints are allowed.");
   const secret = "whsec_" + randomBytes(24).toString("base64url"); await tx.exec("insert into webhook_endpoints(tenant_id, url, secret, events) values ($1,$2,$3,$4)", [a.workspace.id, input.url, secret, events]); await audit("webhook.created", "webhook", undefined, { url: input.url, events });
