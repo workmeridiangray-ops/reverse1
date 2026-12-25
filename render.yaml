@@ -1,32 +1,27 @@
-# Render blueprint. Fill secret values in the dashboard (sync: false) — never commit them.
+# Render blueprint: one Postgres + one web service (the container also runs the background worker).
+# Secrets that Render generates are visible only in the Render dashboard — never committed.
 databases:
   - name: forgeline-db
     plan: basic-256mb
     databaseName: mfg
     user: mfg_owner
+    region: singapore
 services:
   - type: web
-    name: forgeline
+    name: forgeline-erp
     runtime: docker
+    plan: free
+    region: singapore
+    branch: claude/blissful-faraday-f2mjcq
     healthCheckPath: /api/health
-    preDeployCommand: node scripts/migrate.mjs
     envVars:
+      - { key: NODE_ENV, value: production }
       - { key: MIGRATE_DATABASE_URL, fromDatabase: { name: forgeline-db, property: connectionString } }
-      - { key: DATABASE_URL, sync: false }   # connection string of the restricted runtime role mfg_app (see docs/deployment.md)
-      - { key: APP_URL, sync: false }
+      - { key: APP_DB_PASSWORD, generateValue: true }
       - { key: CRON_SECRET, generateValue: true }
-      - { key: EMAIL_PROVIDER, value: resend }
-      - { key: EMAIL_API_KEY, sync: false }
-      - { key: EMAIL_FROM, sync: false }
-      - { key: RAZORPAY_KEY_ID, sync: false }
-      - { key: RAZORPAY_KEY_SECRET, sync: false }
-      - { key: RAZORPAY_WEBHOOK_SECRET, sync: false }
-      - { key: UPLOAD_DIR, value: /var/data/uploads }
-    disk: { name: uploads, mountPath: /var/data, sizeGB: 10 }
-  - type: worker
-    name: forgeline-worker
-    runtime: docker
-    dockerCommand: node scripts/worker.mjs
-    envVars:
-      - { key: APP_URL, sync: false }
-      - { key: CRON_SECRET, sync: false }
+      - { key: SANDBOX_WEBHOOK_SECRET, generateValue: true }
+      - { key: PLATFORM_OWNER_PASSWORD, generateValue: true }
+      - { key: PLATFORM_OWNER_EMAIL, value: admin@forgeline.demo }
+      - { key: EMAIL_PROVIDER, value: log }
+      - { key: ALLOW_SANDBOX_PAYMENTS, value: "1" }
+      - { key: UPLOAD_DIR, value: /tmp/uploads }
