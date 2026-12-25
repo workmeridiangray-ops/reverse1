@@ -31,7 +31,7 @@ Demo logins (password `Demo-Pass-123`): `owner@`, `registrar@`, `admissions@`, `
 ## Tests
 ```bash
 npm run typecheck
-npm test                    # 44 unit (rules, tokens/contrast, TOTP) + 18 database tests (isolation, concurrency)
+npm test                    # 44 unit (rules, tokens/contrast, TOTP) + 24 database tests (isolation, concurrency, billing lifecycle)
 # Browser journeys need the app running with APP_ENV=staging (see scripts/dev-server.sh):
 npm run build && scripts/dev-server.sh &
 node tests/e2e/auth.mjs     # sign-up → verify → sign-in → reset → sign-out           (15 steps)
