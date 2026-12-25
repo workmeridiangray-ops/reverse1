@@ -46,7 +46,7 @@ export const getAuth = cache(async (): Promise<Auth | { expired: true } | null> 
 
 export async function requireUser(): Promise<Auth> {
   const a = await getAuth();
-  if (!a) redirect("/login");
+  if (!a) { console.error("DIAG requireUser without session", new Error().stack); redirect("/login"); }
   if ("expired" in a) redirect("/login?expired=1");
   if (a.user.totpEnabled && !a.session.mfaOk) redirect("/login/2fa");
   return a;
