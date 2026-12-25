@@ -1,0 +1,7 @@
+import Link from "next/link"; import type { ReactNode } from "react"; import { Logo } from "@/components/shell/Logo"; import { Button } from "@/components/ui/Button"; import { signOut } from "@/lib/auth/actions"; import { requirePlatform } from "@/lib/auth/session";
+export const dynamic = "force-dynamic";
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  const a = await requirePlatform();
+  return (<div className="min-h-screen"><header className="border-b border-line bg-surface"><div className="mx-auto flex max-w-page flex-wrap items-center justify-between gap-3 px-4 py-3"><Link href="/admin" className="no-underline"><Logo /> <span className="ml-2 rounded bg-ink-900 px-2 py-0.5 text-caption font-semibold text-white">Platform admin · {a.user.platformRole}</span></Link>
+    <nav aria-label="Platform" className="flex flex-wrap items-center gap-1 text-sm font-semibold">{[["/admin", "Overview"], ["/admin/tenants", "Workspaces"], ["/admin/payments", "Payments"], ["/admin/jobs", "Background jobs"], ["/admin/leads", "Leads"], ["/admin/audit", "Audit"]].map(([h, l]) => <Link key={h} href={h!} className="rounded px-3 py-2 no-underline hover:bg-sunken">{l}</Link>)}<form action={signOut}><Button variant="ghost" size="sm" type="submit">Sign out</Button></form></nav></div></header><main id="main" className="mx-auto max-w-page px-4 py-6">{children}</main></div>);
+}

@@ -1,0 +1,6 @@
+import { DateTimeText } from "@/components/ui/Format"; import { Card, PageHeader } from "@/components/ui/Layout"; import { Table, Td, Th } from "@/components/ui/Table"; import { asPlatform } from "@/lib/db"; import { requirePlatform } from "@/lib/auth/session";
+export const metadata = { title: "Platform audit" }; export const dynamic = "force-dynamic";
+export default async function PlatformAudit() {
+  const a = await requirePlatform(); const rows = await asPlatform(a.user.id, (tx) => tx.q<{ id: number; at: Date; actor_label: string | null; action: string; tenant: string | null; reason: string | null }>("select p.id, p.at, p.actor_label, p.action, t.name as tenant, p.reason from platform_audit p left join tenants t on t.id=p.tenant_id order by p.at desc limit 200"));
+  return (<><PageHeader title="Platform audit log" description="Append-only. Historical charges and critical events stay traceable." /><Card flush><Table caption="Platform audit"><thead><tr><Th>When</Th><Th>Who</Th><Th>Action</Th><Th>Workspace</Th><Th>Reason</Th></tr></thead><tbody>{rows.map((r) => (<tr key={r.id}><Td><DateTimeText at={r.at} /></Td><Td>{r.actor_label}</Td><Td className="font-mono text-sm">{r.action}</Td><Td>{r.tenant}</Td><Td>{r.reason}</Td></tr>))}</tbody></Table></Card></>);
+}
