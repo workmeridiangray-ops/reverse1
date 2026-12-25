@@ -21,7 +21,7 @@ export default async function StaffThread({ params, searchParams }: { params: Pr
   const { ok, error } = await searchParams;
   const supabase = await createClient();
   const { data: t } = await supabase.from("message_threads")
-    .select("id, subject, category, status, urgent, patient:patients!message_threads_patient_id_clinic_id_fkey(id, given_name, family_name, mrn)").eq("id", id).maybeSingle();
+    .select("id, subject, category, status, awaiting, urgent, patient:patients!message_threads_patient_id_clinic_id_fkey(id, given_name, family_name, mrn)").eq("id", id).maybeSingle();
   if (!t) notFound();
   await logAccess(supabase, "message_threads", id);
   const { data: msgs } = await supabase.from("messages")
@@ -31,7 +31,7 @@ export default async function StaffThread({ params, searchParams }: { params: Pr
       <PageHeader title={t.subject} description={<>{t.patient?.given_name} {t.patient?.family_name} · <span className="font-mono">{t.patient?.mrn}</span> · {CATEGORY_LABEL[t.category as MessageCategory]}</>}
         actions={<Link href="/messages">All messages</Link>} />
       <div className="mb-gutter flex flex-col gap-3">
-        {t.urgent && t.status === "open" ? (
+        {t.urgent && t.status === "open" && t.awaiting === "staff" ? (
           <Alert tone="danger" title="This patient may have written about an emergency">
             The wording matched an urgent phrase. Read it first and, if needed, phone the patient. <Badge visual={{ label: "May be urgent", icon: "alert", tone: "critical" }} size="sm" />
           </Alert>

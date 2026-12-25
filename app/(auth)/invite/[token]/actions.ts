@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { hashToken, looksLikeToken } from "@/lib/auth/invitation-token";
+import { invitePermitted, THROTTLED_MESSAGE } from "@/lib/auth/invite-throttle";
 import { validatePassword } from "@/lib/rules/invitations";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -13,6 +14,7 @@ export async function acceptInvitation(_prev: AcceptState, form: FormData): Prom
   if (problem) return { error: problem };
   const hash = hashToken(token);
   const admin = createAdminClient();
+  if (!(await invitePermitted(admin))) return { error: THROTTLED_MESSAGE };
   const { data: inv } = await admin.rpc("lookup_invitation", { p_hash: hash });
   const row = inv?.[0];
   if (!row) return { error: "This invitation link is not valid." };

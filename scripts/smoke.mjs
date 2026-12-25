@@ -84,7 +84,7 @@ for (const [email, paths] of PLAN) {
     if (!ok) failures++;
     console.log(`${ok ? "PASS" : "FAIL"}  ${email.padEnd(28)} ${path}${landed !== path ? `  -> landed on ${landed}` : ""}`);
     for (const v of bad) console.log(`        axe ${v.impact}: ${v.id} - ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target}`);
-    for (const e of errors.splice(0)) console.log(`        error: ${e.slice(0, 200)}`);
+    for (const e of errors.splice(0)) console.log(`        error: ${e.replace(/apikey=[^&'\s]+/g, "apikey=…").slice(0, 300)}`);
   }
   await ctx.close();
 }

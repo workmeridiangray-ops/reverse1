@@ -27,13 +27,14 @@ export default async function StaffMessages() {
         {rows.length === 0 ? <EmptyState title="No messages" /> : (
           <ul className="flex flex-col gap-3">
             {rows.map((t) => {
+              const needsStaff = t.status === "open" && t.awaiting === "staff";
               const wait = t.status === "open" && t.awaiting === "staff" ? replyState(t.waiting_since, now) : null;
               return (
-                <li key={t.id} className={`rounded border p-3 ${t.urgent && t.status === "open" ? "border-critical-line bg-critical-bg" : "border-line"}`}>
+                <li key={t.id} className={`rounded border p-3 ${needsStaff && t.urgent ? "border-critical-line bg-critical-bg" : "border-line"}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link href={`/messages/${t.id}`} className="font-bold">{t.subject}<span className="sr-only"> from {t.patient?.given_name} {t.patient?.family_name}</span></Link>
                     <div className="flex flex-wrap gap-2">
-                      {t.urgent && t.status === "open" ? <Badge visual={{ label: "May be urgent", icon: "alert", tone: "critical" }} size="sm" /> : null}
+                      {needsStaff && t.urgent ? <Badge visual={{ label: "May be urgent", icon: "alert", tone: "critical" }} size="sm" /> : null}
                       {wait?.state === "overdue" ? <Badge visual={{ label: `Overdue · ${describeWait(wait.hoursWaiting)}`, icon: "clock", tone: "danger" }} size="sm" />
                         : wait?.state === "due_soon" ? <Badge visual={{ label: `Due soon · ${describeWait(wait.hoursWaiting)}`, icon: "clock", tone: "warn" }} size="sm" />
                         : wait ? <Badge visual={{ label: `Waiting ${describeWait(wait.hoursWaiting)}`, icon: "hourglass", tone: "info" }} size="sm" /> : null}

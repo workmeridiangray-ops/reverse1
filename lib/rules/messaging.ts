@@ -65,12 +65,12 @@ export function canHandle(role: Role, category: MessageCategory): boolean {
  */
 export const URGENT_PATTERNS: readonly string[] = [
   "chest ?(pains?|painful|pian|tightness|tighness|tightening)",
-  "(can[' ]?t|carn'?t|cann?ot|can not|unable to) br(ea|ee|e)the?",
+  "(can[' ]?t|carn'?t|cann?ot|can not|unable to) br(ea|ee|e)th(e|es|s|ing)?",
   "(diff?icult?y|difficulity|trouble|truble|struggling|strugling) (to )?br(ea|ee|e)th(e|es|ing)?",
-  "short(ness?)? of br(ea|ee|e)the?",
+  "short(ness?)? of br(ea|ee|e)th(e|es|s|ing)?",
   "(severe|sever|heavy|uncontrolled) bl(ee|ea|e)ding|bl(ee|ea|e)ding (heavily|heavly|badly|a ?lot)|won'?t stop bl(ee|ea|e)ding",
   "suicid[a-z]*|sucid(e|al)|suicde|suisid(e|al)|kill (my ?self|me)|end (my life|it all)|self[- ]?harm(s|ed|ing)?|over[- ]?dos(e|es|ed|ing)",
-  "uncon(sc|c|s)i?ous|unresponsive(ness)?|pass?ed out|coll?apsed|collasped|s(ei|ie|e)[zs]ures?",
+  "uncon(sc|c|s)i?ous|unresponsive(ness)?|pass?ed out|coll?apsed|collasped|s(ei|ie|e)[zs]ures?|having (a )?fit",
   "(is|are|am|was|were|been|started|starting|began|keeps|keeps on|kept|still|just|found|stopped|[a-z]+'s|hes|shes|he|she|they|son|daughter|child|baby|toddler|kid|boy|girl|brother|sister|friend|patient|husband|wife|partner|mum|mom|dad|mother|father|grandma|grandad|grandmother|grandfather) fitt?ing(?! (me|us|him|her|them|you|it|that|into|well|nicely|perfectly|properly|fine|in (with|around|between|an?( [a-z]+)? (appointment|visit|slot|check-?up)))([^a-z0-9]|$))|fitt?ing (uncontrollably|on the floor|since|(for )?[a-z0-9]+ (seconds|secs|minutes|mins))",
   "(^ ?|[a-z0-9]*[.!?,;] ?)fitt?ing(?= ?([.!?,;]|$))",
   "strokes?(?! of (midnight|luck))|storke|(had|having) a stoke|face (is )?droo?ping|slurr?ed spe(e|a)ch",

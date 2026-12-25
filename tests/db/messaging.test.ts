@@ -1,6 +1,6 @@
 /** Patient messaging: lanes, urgency set by the database, rate limits, immutability, isolation. */
 import { afterAll, describe, expect, it } from "vitest";
-import { act, as, attempt, CLINIC_A, pool, scenario, type Q } from "./helpers";
+import { act, as, attempt, CLINIC_A, pool, scenario, U, type Q } from "./helpers";
 
 afterAll(() => pool.end());
 
@@ -165,6 +165,37 @@ describe("rate limits", () => {
       expect(blocked).toMatch(/Too many messages/);
       expect((await q<{ n: number }>(`select count(*)::int as n from public.messages where thread_id = $1 and sender_role = 'patient' and body like 'm%'`, [T_ADMIN]))[0]!.n).toBe(20);
     });
+  });
+});
+
+describe("the daily limit cannot be raced", () => {
+  /** Two real connections: the second request must WAIT for the first, so its count includes the first's thread. */
+  it("a second start_message_thread by the same patient waits for the first to finish", async () => {
+    const claims = JSON.stringify({ sub: U.patientA, role: "authenticated", aud: "authenticated" });
+    const open = async () => {
+      const c = await pool.connect();
+      await c.query("begin");
+      await c.query("set local role authenticated");
+      await c.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+      return c;
+    };
+    const c1 = await open();
+    const c2 = await open();
+    try {
+      await c1.query("select public.start_message_thread('admin', 'First', 'hello')");
+      let secondDone = false;
+      const second = c2.query("select public.start_message_thread('admin', 'Second', 'hello')").then(() => { secondDone = true; });
+      await new Promise((r) => setTimeout(r, 400));
+      expect(secondDone, "the second call must be waiting on the first patient lock").toBe(false);
+      await c1.query("rollback"); // nothing was committed, so the test leaves no data behind
+      await second;
+      expect(secondDone).toBe(true);
+    } finally {
+      await c1.query("rollback").catch(() => undefined);
+      await c2.query("rollback").catch(() => undefined);
+      c1.release();
+      c2.release();
+    }
   });
 });
 

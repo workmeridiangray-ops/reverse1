@@ -20,7 +20,7 @@ Needs Node 22 and Docker.
 ```bash
 npm install
 npm run db:start                 # local Supabase: Postgres, Auth, REST, Realtime
-cp .env.example .env.local       # paste ANON_KEY and SERVICE_ROLE_KEY from `npx supabase status -o env`
+cp .env.example .env.local       # paste ANON_KEY and SERVICE_ROLE_KEY from `npx supabase status -o env`; APP_ORIGIN is the site address used in invitation links
 npm run dev                      # http://127.0.0.1:3000
 ```
 
@@ -59,11 +59,12 @@ npm run typecheck
 | `tests/db/analytics` | the lab-duration function is admin-only and returns bare numbers; `quantile()` equals Postgres `percentile_cont` |
 | `tests/db/range-review` | admins edit lab ranges but cannot sign them off; doctors sign off but cannot edit; any change to the numbers clears the sign-off; stamps can't be forged; old results keep the status they were flagged with |
 | `tests/db/lab-parity` | flag maths, age maths (birthdays, leap days, time zones), range choice, and the stored flag through the real triggers |
-| `tests/db/invitations` | admin-only; only a hash of the link secret is stored; single use, expires in 7 days, can be withdrawn; accepting is callable by the service role alone and creates the right profile; patients can't be invited twice; clinic isolation |
+| `tests/db/invitations` | admin-only; only a hash of the link secret is stored; single use, expires in 7 days, can be withdrawn; accepting is callable by the service role alone and creates the right profile; patients can't be invited twice; clinic isolation; the public-page rate limiter (service role only, window and bucket behaviour, no personal data) |
+| `lib/auth/*.test.ts` | the invitation link address comes from configuration, never request headers; the rate-limit key cannot be changed by forged forwarded addresses |
 | `lib/supabase/service-role.test.ts` | the service-role key is mentioned in exactly one module, which is server-only, and only the invitation page and action import it |
 | `tests/db/refunds` | requested by reception or admin, decided by a DIFFERENT administrator; pending requests reserve money so a payment can't be refunded twice; only approved refunds change the invoice; decided requests are final; payments themselves are never edited |
 | `tests/db/addenda` | only the writing doctor, only on signed notes; the note itself stays locked; addenda are immutable, doctors-only, and audited without their text |
-| `tests/db/messaging` | the two lanes (administrators never read medical messages); sender and role can't be forged; urgent flag is set by the database and sticks; closed threads take no messages; rate limits; messages immutable; audit has no text |
+| `tests/db/messaging` | the two lanes (administrators never read medical messages); sender and role can't be forged; urgent flag is set by the database and sticks; closed threads take no messages; rate limits (including a two-connection test that parallel "new conversation" requests are serialised); messages immutable; audit has no text |
 | `tests/db/messaging-parity` | the urgent-phrase check in TypeScript and SQL agree over a grid of urgent and calm phrases |
 
 ## Layout
@@ -182,13 +183,16 @@ adjustment, which need a clinician-reviewed formulary.
 - **Invitations.** An administrator creates one for an email and role (patients are tied to an existing record).
   The link is shown once, works once, expires in 7 days; only its SHA-256 hash is stored. The invitee picks a password
   (12+ characters). In production the person receiving it needs the link delivered by you (there is no email sending yet).
+  Links use `APP_ORIGIN` (e.g. `https://clinic.example.com`), never the request's Host header; in production, creating an
+  invitation without it set is refused. The public page and accept action are rate limited (20 tries per client and 300 overall
+  per 10 minutes, `allow_invite_attempt`; the client address is hashed, nothing personal is stored).
 - **Refunds.** A refund is a new row that references a payment; the payment is never edited. Reception or an administrator
   asks; a *different* administrator approves or declines. Pending requests reserve the amount. A clinic with a single
   administrator can still refund, as long as reception raises the request; the administrator cannot approve their own.
 - **Addenda.** A signed note never changes. The writing doctor adds a dated, permanent correction or addition beside it.
 - **Messaging.** Patients write to *administrative* (reception and administrators) or *medical* (doctors only). Messages are
   not for emergencies and every screen says so. Wording that looks like an emergency shows a warning and is never blocked;
-  the database flags the thread so staff see it first. Limits: 5 new conversations per day, 20 messages per hour per conversation.
+  the database flags the thread so staff see it first, until a staff member replies. Phrases match whole words, with common
+  misspellings listed ("benefitting" or "backstroke" do not trip it; "can't breath" does). Limits: 5 new conversations per day, 20 messages per hour per conversation.
   `CLINICAL PLACEHOLDER`: the urgent phrases (`lib/rules/messaging.ts`, mirrored in the newest migration that defines `app.looks_urgent`) and the 48-hour reply target
-  need clinician and clinic review. Phrases match whole words, with common
-  misspellings listed. Keyword matching is a safety net, not triage.
+  need clinician and clinic review. Keyword matching is a safety net, not triage.
