@@ -53,18 +53,27 @@ export function canHandle(role: Role, category: MessageCategory): boolean {
  * PLACEHOLDER phrases that suggest an emergency. Written in the regular-
  * expression subset common to JavaScript and Postgres, matched case-insensitively
  * after curly apostrophes are straightened.
+ *
+ * Word starts are anchored with `\b` here. Postgres spells the same thing `\y`
+ * (in its regexes `\b` means backspace), so the migration carries each pattern
+ * with `\b` swapped for `\y`; the parity test checks they agree.
+ * A prefix with no closing anchor is deliberate: "suicid" must catch suicide and
+ * suicidal, "breath" must catch breath, breathe and breathing (and the common
+ * misspelling "can't breath"). A pattern that is a whole word ends in `\b` so that
+ * "backstroke" or "benefitting" cannot trip it.
+ * It is a net, not triage: false alarms only show staff a warning, never block.
  */
 export const URGENT_PATTERNS: readonly string[] = [
-  "chest (pain|tightness)",
-  "(can'?t|cannot|can not|unable to) breathe",
-  "(difficulty|trouble|struggling) (to )?breath",
-  "short(ness)? of breath",
-  "(severe|heavy|uncontrolled) bleeding|bleeding (heavily|badly|a lot)|won'?t stop bleeding",
-  "suicid|kill (myself|me)|end (my life|it all)|self[- ]?harm|overdos",
-  "unconscious|unresponsive|passed out|collapsed|seizure|fitting",
-  "stroke|face (is )?drooping|slurred speech",
-  "anaphyla|throat (is )?(closing|swelling)|(tongue|lips|face) (is |are )?swell",
-  "heart attack",
+  "\\bchest (pain|tightness)",
+  "\\b(can'?t|cannot|can not|unable to) breath",
+  "\\b(difficulty|trouble|struggling) (to )?breath",
+  "\\bshort(ness)? of breath",
+  "\\b(severe|heavy|uncontrolled) bleeding|\\bbleeding (heavily|badly|a lot)|\\bwon'?t stop bleeding",
+  "\\bsuicid|\\bkill (myself|me)\\b|\\bend (my life|it all)\\b|\\bself[- ]?harm|\\boverdos",
+  "\\bunconscious|\\bunresponsive|\\bpassed out\\b|\\bcollapsed\\b|\\bseizure|\\bhaving (a )?fit\\b",
+  "\\bstroke\\b|\\bface (is )?drooping|\\bslurred speech",
+  "\\banaphyla|\\bthroat (is )?(closing|swelling)|\\b(tongue|lips|face) (is |are )?swell",
+  "\\bheart attack\\b",
 ];
 
 const normalise = (text: string): string => text.replace(/[\u2018\u2019\u02bc]/g, "'");

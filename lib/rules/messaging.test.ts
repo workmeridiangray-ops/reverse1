@@ -17,10 +17,14 @@ describe("looksUrgent: a safety net, warned about but never blocking", () => {
     "the cut is bleeding heavily", "it won't stop bleeding", "I'm thinking of suicide", "I want to kill myself", "took an overdose", "he collapsed this morning",
     "my father had a seizure", "slurred speech since lunch", "his face is drooping", "my throat is closing", "I think it's anaphylaxis", "is this a heart attack",
     "CHEST PAIN", "I can\u2019t breathe",
+    "I can't breath", "cant breath at all", "difficulty breathing", "he is having a fit", "had a mini stroke", "Overdosing on paracetamol",
   ])("flags %j", (text) => expect(looksUrgent(text)).toBe(true));
   it.each([
     "Can I move my appointment to Tuesday?", "I need a repeat prescription for my iron tablets", "My bill looks wrong", "What time do you open?",
     "I have a mild headache that comes and goes", "Question about my blood test results", "", "   ",
+    // Words that merely CONTAIN an urgent word must not trip it (no word boundary used to mean they did).
+    "I'm benefitting from the iron tablets", "Can you fit me in? Fitting in an appointment is hard", "the fitting room", "backstroke swimming lessons",
+    "I passed outside", "my appointment collapsedx", "I can breathe fine now",
   ])("does not flag %j", (text) => expect(looksUrgent(text)).toBe(false));
   it("is a net, not triage: it can miss unusual wording (documented limitation)", () => {
     expect(looksUrgent("my chest feels like an elephant is sitting on it")).toBe(false);

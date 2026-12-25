@@ -1,6 +1,6 @@
 /** Invitations: admin-only, hashed single-use expiring tokens, service-role-only acceptance. */
 import { afterAll, describe, expect, it } from "vitest";
-import { act, as, asService, attempt, CLINIC_A, ID, makeAuthUser, pool, scenario, U, type Q } from "./helpers";
+import { act, as, asOwner, asService, attempt, CLINIC_A, ID, makeAuthUser, pool, scenario, U, type Q } from "./helpers";
 
 afterAll(() => pool.end());
 
@@ -134,5 +134,53 @@ describe("accepting (service role only)", () => {
       expect((await attempt(q, `select * from public.lookup_invitation($1)`, [HASH])).error, String(u)).toMatch(/permission denied/);
       expect((await attempt(q, `select public.accept_invitation($1, gen_random_uuid())`, [HASH])).error, String(u)).toMatch(/permission denied/);
     });
+  });
+});
+
+describe("rate limiter for the public invitation page", () => {
+  const allow = (q: Q, bucket: string, limit = 3, secs = 60) => q<{ ok: boolean }>(`select public.allow_invite_attempt($1, $2, $3) as ok`, [bucket, limit, secs]).then((r) => r[0]!.ok);
+  it("allows up to the limit in the window, then refuses without recording the refusal", async () => {
+    await asService(async (q) => {
+      expect([await allow(q, "client:aaaaaaaa"), await allow(q, "client:aaaaaaaa"), await allow(q, "client:aaaaaaaa")]).toEqual([true, true, true]);
+      expect(await allow(q, "client:aaaaaaaa")).toBe(false);
+      expect(await allow(q, "client:aaaaaaaa")).toBe(false);
+      expect((await q<{ n: number }>(`select count(*)::int as n from public.invite_attempts where bucket = 'client:aaaaaaaa'`))[0]!.n).toBe(3);
+    });
+  });
+  it("buckets are independent", async () => {
+    await asService(async (q) => {
+      for (let i = 0; i < 3; i++) await allow(q, "client:bbbbbbbb");
+      expect(await allow(q, "client:bbbbbbbb")).toBe(false);
+      expect(await allow(q, "client:cccccccc")).toBe(true);
+    });
+  });
+  it("attempts outside the window stop counting, and day-old rows are cleaned away", async () => {
+    await asOwner(async (q) => {
+      await q(`insert into public.invite_attempts (bucket, at) values ('client:dddddddd', now() - interval '5 minutes'), ('client:dddddddd', now() - interval '5 minutes'), ('client:dddddddd', now() - interval '5 minutes'), ('client:eeeeeeee', now() - interval '2 days')`);
+      expect(await allow(q, "client:dddddddd", 3, 60)).toBe(true); // the three old ones are outside a 60 s window
+      expect((await q<{ n: number }>(`select count(*)::int as n from public.invite_attempts where bucket = 'client:eeeeeeee'`))[0]!.n).toBe(0);
+    });
+  });
+  it("rejects nonsense limits", async () => {
+    await asService(async (q) => {
+      expect((await attempt(q, `select public.allow_invite_attempt('client:ffffffff', 0, 60)`)).error).toMatch(/positive/);
+      expect((await attempt(q, `select public.allow_invite_attempt('short', 3, 60)`)).ok).toBe(false); // bucket length check
+    });
+  });
+  it("only the service role can use it; nobody else can even read the table", async () => {
+    for (const u of [null, "adminA", "patientA"] as const) {
+      const run = async (q: Q) => {
+        const call = await attempt(q, `select public.allow_invite_attempt('client:gggggggg', 3, 60)`);
+        expect(call.ok, String(u)).toBe(false);
+        expect(call.error, String(u)).toMatch(/permission denied/);
+        const read = await attempt(q, `select * from public.invite_attempts`);
+        expect(read.ok, String(u)).toBe(false);
+      };
+      await as(u, run);
+    }
+  });
+  it("stores no personal data: only a bucket label and a time", async () => {
+    const cols = await asOwner((q) => q<{ column_name: string }>(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'invite_attempts' order by 1`));
+    expect(cols.map((c) => c.column_name)).toEqual(["at", "bucket", "id"]);
   });
 });

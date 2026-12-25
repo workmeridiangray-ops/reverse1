@@ -317,6 +317,20 @@ isOneToOne: false
       referencedColumns: ["id","clinic_id"]
     }
                   ]
+                },"invite_attempts": {
+                  Row: {
+                    "at": string,"bucket": string,"id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"bucket": string,"id"?: never
+                  }
+                  Update: {
+                    "at"?: string,"bucket"?: string,"id"?: never
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"invoice_lines": {
                   Row: {
                     "clinic_id": string,"created_at": string,"description": string,"id": string,"invoice_id": string,"quantity": number,"unit_price_minor": number
@@ -966,6 +980,9 @@ isOneToOne: false
                            },
 "adjust_stock":
 { Args: { "p_batch": string,"p_delta": number,"p_note": string,"p_reason": string }; Returns: undefined
+                           },
+"allow_invite_attempt":
+{ Args: { "p_bucket": string,"p_limit": number,"p_window_seconds": number }; Returns: boolean
                            },
 "analytics_lab_durations":
 { Args: { "p_from": string,"p_to": string }; Returns: {
