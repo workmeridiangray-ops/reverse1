@@ -43,6 +43,10 @@ export default async function Schedule({ params }: { params: Promise<{ projectId
               <Field label="Reason (recorded as the delay reason)" name="reason"><input id="reason" name="reason" className="input" required minLength={3} /></Field></ActionForm></div>}
         </Card>
       </div>
+      <Card title="Look-ahead — next 28 days" className="mt-6">
+        <Table head={[{ label: 'Activity' }, { label: 'Starts' }, { label: 'Finishes' }, { label: 'Status' }]} empty={<Empty title="Nothing scheduled in the next 28 days" />}>
+          {d.chk.acts.filter((a: any) => { const t = Date.now(); const f = Date.parse(a.f), st = Date.parse(a.s); return a.status !== 'complete' && f >= t - 864e5 && st <= t + 28 * 864e5; }).map((a: any) => <tr key={a.id}><Td>{a.code} · {a.name}</Td><Td>{fmtDate(a.s)}</Td><Td>{fmtDate(a.f)}</Td><Td><Badge status={a.status} />{Date.parse(a.f) < Date.now() && a.status !== 'complete' && <span className="text-bad text-xs ml-1">overdue</span>}</Td></tr>)}
+        </Table></Card>
       <Card title="Material needs by activity" className="mt-6">
         <Table head={[{ label: 'Activity' }, { label: 'Material' }, { label: 'Requested', num: true }, { label: 'Ordered', num: true }, { label: 'Received (accepted)', num: true }]} empty={<Empty title="No material requests linked to activities">Link a material request to an activity to see needs here.</Empty>}>
           {d.needs.map((n: any, i: number) => <tr key={i}><Td>{n.code}<div className="text-xs text-muted">starts {fmtDate(n.start_date)}</div></Td><Td>{n.item_code}</Td><Td num>{formatQty(milli(n.requested))} {n.unit}</Td><Td num>{formatQty(milli(n.ordered))}</Td><Td num>{formatQty(milli(n.received))}</Td></tr>)}

@@ -202,3 +202,20 @@ export async function requestExportAction(pid: string, _: FormState, __: FormDat
     await audit(q, { orgId: ctx.orgId, actorId: ctx.userId, role: ctx.role, action: 'export.requested', entity: 'projects', entityId: pid });
   }), 'Export queued. You will be notified when the package is ready (usually within a minute).');
 }
+
+// ---- migration, renewal, sample data --------------------------------------------------------------
+import * as mig from '@/lib/domain/migration';
+export async function openingBalancesAction(contractId: string, _: FormState, fd: FormData): Promise<FormState> {
+  return guard(async () => {
+    const f = fd.get('file'); let text = str(fd, 'text'); if (f instanceof File && f.size > 0) { if (f.size > 1_000_000) throw new AppError('The file is larger than 1 MB.'); text = await f.text(); }
+    if (!text) throw new AppError('Choose a CSV file or paste its contents.');
+    const r = await run({ perm: 'contract:approve', idem: idem(fd) }, ({ ctx, q }) => mig.importOpeningBalances(q, ctx, contractId, text, money(fd, 'control_gross'), str(fd, 'advance_paid') ? money(fd, 'advance_paid') : 0n));
+    return state(r, { message: r.ok ? `Imported ${r.data.rows} rows. Reconciled: cumulative gross ₹${(r.data.grossPaise / 100n).toString()} matches your control total.` : undefined });
+  });
+}
+export async function extendContractAction(contractId: string, _: FormState, fd: FormData): Promise<FormState> {
+  return guard(async () => ok(await run({ perm: 'contract:approve', idem: idem(fd) }, ({ ctx, q }) => mig.extendContract(q, ctx, contractId, date(fd, 'new_end'), str(fd, 'reason'))), 'Contract end date extended and recorded.'));
+}
+export async function sampleDataAction(load: boolean, _: FormState, __: FormData): Promise<FormState> {
+  return ok(await run({ perm: 'settings:configure' }, ({ ctx, q }) => load ? mig.loadSampleData(q, ctx) : mig.removeSampleData(q, ctx)), load ? 'Sample companies and a sample tender were added (all labelled [Sample]).' : 'Sample data removed.');
+}

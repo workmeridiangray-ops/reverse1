@@ -3,6 +3,7 @@ import { getSession, hasPerm } from '@/lib/session';
 import { withTenant, one } from '@/lib/db';
 import { validateUpload, putObject, deleteObject } from '@/lib/storage';
 import { audit } from '@/lib/audit';
+import { scanUpload } from '@/lib/scan';
 import { checkEntitlement } from '@/lib/rules/plan';
 export const runtime = 'nodejs';
 
@@ -18,6 +19,7 @@ export async function POST(req: Request) {
   try {
     const data = Buffer.from(await file.arrayBuffer());
     const { mime, safeName } = validateUpload(file.name, file.type, data);
+    await scanUpload(data);
     const project = String(fd.get('project') ?? '') || null;
     const entityType = String(fd.get('entityType') ?? '') || null; const entityId = String(fd.get('entityId') ?? '') || null;
     const restricted = fd.get('restricted') === '1';

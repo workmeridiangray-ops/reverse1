@@ -5,6 +5,7 @@ import { env } from './env';
 // numeric -> string (exact), bigint -> string (exact). We never let JS floats touch money.
 pg.types.setTypeParser(1700, v => v);
 pg.types.setTypeParser(20, v => v);
+pg.types.setTypeParser(1082, v => v);   // DATE stays a plain YYYY-MM-DD string (no timezone shifts)
 
 declare global { var __pool: pg.Pool | undefined }
 export const pool: pg.Pool = globalThis.__pool ?? new pg.Pool({ connectionString: env.databaseUrl, max: 10, idleTimeoutMillis: 30_000 });

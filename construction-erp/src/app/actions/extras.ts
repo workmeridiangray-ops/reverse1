@@ -120,3 +120,23 @@ export async function addTransmittalItem(txId: string, _: FormState, fd: FormDat
     await q.query(`insert into transmittal_items(org_id, project_id, transmittal_id, drawing_revision_id, created_by) values ($1,$2,$3,$4,$5)`, [ctx.orgId, t.project_id, txId, str(fd, 'drawing_revision_id'), ctx.userId]);
   }), 'Revision added to the transmittal.');
 }
+
+// ---- inspection checklist & subcontract rate revision ---------------------------------------------
+export async function checklistAction(inspId: string, _: FormState, fd: FormData): Promise<FormState> {
+  return guard(async () => ok(await run({ perm: 'quality:edit', idem: idem(fd) }, async ({ ctx, q }) => {
+    const i = await one<any>(q, 'select * from inspections where id = $1 for update', [inspId]); need(i?.status === 'requested', 'The checklist is locked once an outcome is recorded.');
+    const list: { text: string; checked: boolean; note?: string }[] = i.checklist ?? []; const op = str(fd, 'op');
+    if (op === 'add') { need(str(fd, 'text').length >= 3, 'Describe the check.'); list.push({ text: str(fd, 'text'), checked: false }); }
+    else { const n = Number(str(fd, 'i')); need(list[n], 'Item not found.'); if (op === 'toggle') list[n].checked = !list[n].checked; else if (op === 'remove') list.splice(n, 1); }
+    await q.query('update inspections set checklist = $2 where id = $1', [inspId, JSON.stringify(list)]);
+    await audit(q, { orgId: ctx.orgId, actorId: ctx.userId, role: ctx.role, action: 'inspection.checklist', entity: 'inspections', entityId: inspId, detail: { op } });
+  }), 'Checklist updated.'));
+}
+export async function reviseRateAction(itemId: string, _: FormState, fd: FormData): Promise<FormState> {
+  return guard(async () => ok(await run({ perm: 'subcontract:approve', idem: idem(fd) }, async ({ ctx, q }) => {
+    const it = await one<any>(q, 'select i.*, w.status from wo_items i join work_orders w on w.id = i.work_order_id where i.id = $1 for update', [itemId]); need(it && it.status !== 'closed', 'This work order is closed.');
+    const rate = money(fd, 'rate'); needReason(str(fd, 'reason'), 'the basis for the new rate'); need(rate >= 0n, 'Rate cannot be negative.');
+    await q.query('update wo_items set rate_paise = $2 where id = $1', [itemId, rate.toString()]);
+    await audit(q, { orgId: ctx.orgId, actorId: ctx.userId, role: ctx.role, action: 'wo.rate_revised', entity: 'wo_items', entityId: itemId, detail: { from: it.rate_paise, to: rate.toString(), reason: str(fd, 'reason') } });
+  }), 'Rate revised. It applies to bills created from now on; bills already created keep their rate.'));
+}

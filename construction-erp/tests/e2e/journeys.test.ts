@@ -71,6 +71,29 @@ describe('internal roles', () => {
   });
 });
 
+describe('integrations', () => {
+  it('owner creates an API key in the UI; the read-only API works with it, never exposes cost budgets, and rejects bad keys', async () => {
+    const { page, ctx } = await login('owner@demo.test');
+    await page.goto(`${BASE}/settings/integrations`); await page.fill('#name', 'E2E key'); await page.click('button:has-text("Create key")');
+    await page.waitForSelector('text=Copy this key now'); const key = (await page.innerText('main')).match(/bl_[A-Za-z0-9_-]{20,}/)![0];
+    const ok = await fetch(BASE + '/api/v1/projects', { headers: { authorization: `Bearer ${key}` } }); expect(ok.status).toBe(200);
+    const projects = (await ok.json()).data; expect(projects[0].code).toBe('DEMO-1');
+    const boq = await (await fetch(`${BASE}/api/v1/projects/${projects[0].id}/boq`, { headers: { authorization: `Bearer ${key}` } })).json();
+    expect(boq.data.length).toBe(2); expect(JSON.stringify(boq)).not.toMatch(/budget/);
+    expect((await fetch(BASE + '/api/v1/projects', { headers: { authorization: 'Bearer bl_' + 'z'.repeat(30) } })).status).toBe(401);
+    expect((await fetch(BASE + '/api/v1/projects')).status).toBe(401);
+    expect((await fetch(`${BASE}/api/v1/projects/00000000-0000-0000-0000-000000000000/boq`, { headers: { authorization: `Bearer ${key}` } })).status).toBe(404);
+    await ctx.close();
+  });
+  it('sample data can be loaded and removed from onboarding', async () => {
+    const { page, ctx } = await login('owner@demo.test'); await page.goto(`${BASE}/onboarding`);
+    page.on('dialog', (d: any) => d.accept()); await page.click('button:has-text("Load sample data")'); await page.waitForTimeout(1200);
+    await page.goto(`${BASE}/o/parties`); expect(await page.innerText('main')).toContain('[Sample] Skyline Developers');
+    await page.goto(`${BASE}/onboarding`); await page.click('button:has-text("Remove sample data")'); await page.waitForTimeout(1200);
+    await page.goto(`${BASE}/o/parties`); expect(await page.innerText('main')).not.toContain('[Sample]'); await ctx.close();
+  });
+});
+
 describe('client portal', () => {
   it('client sees the portal only, never internal pages or another tenant', async () => {
     const { page, ctx } = await login('client@demo.test');

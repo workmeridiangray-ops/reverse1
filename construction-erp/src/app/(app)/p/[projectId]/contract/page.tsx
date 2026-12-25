@@ -5,7 +5,7 @@ import ActionForm, { ConfirmButton } from '@/components/ActionForm';
 import { requireSession, permSet } from '@/lib/session';
 import { withTenant, many, one } from '@/lib/db';
 import { projectOrNotFound } from '@/lib/page-helpers';
-import { createContractAction, activateContractAction, recordAdvanceAction, releaseRetentionAction } from '@/app/actions/project';
+import { createContractAction, activateContractAction, recordAdvanceAction, releaseRetentionAction, extendContractAction, openingBalancesAction } from '@/app/actions/project';
 import { ledgerBalance } from '@/lib/domain/contracts';
 export const metadata = { title: 'Contract · Buildline' };
 export default async function Contract({ params }: { params: Promise<{ projectId: string }> }) {
@@ -48,6 +48,14 @@ export default async function Contract({ params }: { params: Promise<{ projectId
           <Card title="Release retention"><ActionForm action={releaseRetentionAction.bind(null, c.id)} submit="Release retention" resetOnSuccess><Field label="Amount (₹)" name="amount" required><input id="amount" name="amount" inputMode="decimal" className="input" required /></Field><Field label="Reason / basis for release" name="reason" required><input id="reason" name="reason" className="input" required minLength={3} /></Field></ActionForm></Card>
         </div>
       )}
+      {c.status === 'active' && perms.has('contract:approve') && (
+        <div className="grid lg:grid-cols-2 gap-6 mb-6">
+          <Card title="Extend / renew term"><ActionForm action={extendContractAction.bind(null, c.id)} submit="Extend contract"><Field label="New end date" name="new_end" required><input id="new_end" name="new_end" type="date" className="input" required /></Field><Field label="Basis (e.g. letter reference)" name="reason" required><input id="reason" name="reason" className="input" required minLength={3} /></Field></ActionForm></Card>
+          <Card title="Opening balances (migrating a part-billed project)"><ActionForm action={openingBalancesAction.bind(null, c.id)} submit="Reconcile & import">
+            <p className="text-sm text-muted">CSV <code>code,cumulative_qty</code> of quantities already certified in your old system. Imports only if the value equals your control total.</p>
+            <Field label="CSV file" name="file"><input id="file" name="file" type="file" accept=".csv,text/csv" className="input py-2" /></Field><Field label="…or paste" name="text"><textarea id="text" name="text" rows={3} className="input font-mono" /></Field>
+            <div className="grid grid-cols-2 gap-3"><Field label="Control total: cumulative gross (₹)" name="control_gross" required><input id="control_gross" name="control_gross" className="input" inputMode="decimal" required /></Field><Field label="Advance already paid (₹)" name="advance_paid"><input id="advance_paid" name="advance_paid" className="input" inputMode="decimal" /></Field></div></ActionForm></Card>
+        </div>)}
       <div className="grid lg:grid-cols-2 gap-6">
         <Card title="Milestones" actions={perms.has('contract:create') && <Link className="btn btn-sm" href={`/p/${projectId}/e/milestones/new`}>Add</Link>}><Table head={[{ label: 'Milestone' }, { label: 'Due' }, { label: 'Amount', num: true }, { label: 'Status' }]}>{d.ms.map((m: any) => <tr key={m.id}><Td><Link href={`/p/${projectId}/e/milestones/${m.id}`}>{m.name}</Link></Td><Td>{fmtDate(m.due_date)}</Td><Td num><Money v={m.amount_paise} /></Td><Td><Badge status={m.status} /></Td></tr>)}</Table></Card>
         <Card title="Guarantees" actions={perms.has('contract:create') && <Link className="btn btn-sm" href={`/p/${projectId}/e/guarantees/new`}>Add</Link>}><Table head={[{ label: 'Type' }, { label: 'Expiry' }, { label: 'Amount', num: true }, { label: 'Status' }]}>{d.guarantees.map((g: any) => <tr key={g.id}><Td><Link href={`/p/${projectId}/e/guarantees/${g.id}`}>{g.kind}</Link></Td><Td>{fmtDate(g.expiry)}</Td><Td num><Money v={g.amount_paise} /></Td><Td><Badge status={g.status} /></Td></tr>)}</Table></Card>

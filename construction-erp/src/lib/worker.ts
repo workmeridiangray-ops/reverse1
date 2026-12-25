@@ -7,6 +7,7 @@ import { putObject } from './storage';
 import { toCsv } from './engine';
 import { makeZip } from './zip';
 import { audit, notify } from './audit';
+import { deliverDue } from './domain/integrations';
 
 const EXPORT_TABLES: [string, string][] = [['boq_items', 'select code, description, unit, qty, rate_paise, source from boq_items where project_id=$1 order by code'], ['ra_bills', 'select bill_no, period_to, status, submitted_paise, certified_gross_paise, advance_recovery_paise, retention_paise, net_certified_paise from ra_bills where project_id=$1 order by bill_no'],
   ['invoices', 'select number, amount_paise, collected_paise, written_off_paise, status, due_date from invoices where project_id=$1 order by number'], ['receipts', 'select r.reference, r.amount_paise, r.received_on, r.method from receipts r where r.project_id=$1 order by received_on'],
@@ -28,6 +29,7 @@ async function exportProject(q: Q, orgId: string, projectId: string, by: string)
 export async function runCycle(): Promise<{ mail: number; jobs: number; failed: number }> {
   const stat = { mail: 0, jobs: 0, failed: 0 };
   await withSystem(q => enqueue(q, 'subscriptions.sweep', {}, { dedupeKey: `sweep:${new Date().toISOString().slice(0, 13)}` }));
+  const wh = await withSystem(q => deliverDue(q)); stat.jobs += wh.ok; stat.failed += wh.failed;
   const mails = await withSystem(q => many<any>(q, `select * from email_outbox where status='queued' and attempts < 5 order by created_at limit 20`));
   for (const m of mails) {
     try { await deliver(m); await withSystem(q => q.query(`update email_outbox set status='sent', sent_at=now(), attempts=attempts+1 where id=$1`, [m.id])); stat.mail++; }

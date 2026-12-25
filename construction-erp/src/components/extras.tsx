@@ -77,7 +77,7 @@ export async function Extras({ entity, row, projectId, perms, ctx }: { entity: s
         return (
           <Card title="Scope & rates" className="mb-6">
             <Table head={[{ label: 'BOQ item' }, { label: 'Description', hideSm: true }, { label: 'Limit', num: true }, { label: 'Tolerance', num: true, hideSm: true }, { label: 'Rate', num: true }]}>
-              {items.map((i: any) => <tr key={i.id}><Td>{i.code}</Td><Td hideSm>{i.description}</Td><Td num>{formatQty(milli(i.qty_limit))} {i.unit}</Td><Td num hideSm>{i.tolerance_bp / 100}%</Td><Td num><Money v={i.rate_paise} /></Td></tr>)}
+              {items.map((i: any) => <tr key={i.id}><Td>{i.code}</Td><Td hideSm>{i.description}</Td><Td num>{formatQty(milli(i.qty_limit))} {i.unit}</Td><Td num hideSm>{i.tolerance_bp / 100}%</Td><Td num><Money v={i.rate_paise} />{row.status !== 'closed' && perms.has('subcontract:approve') && <details><summary className="cursor-pointer text-accent text-xs">Revise rate</summary><ActionForm action={X.reviseRateAction.bind(null, i.id)} submit="Revise"><Txt name="rate" label="New rate (₹/unit)" required inputMode="decimal" /><Txt name="reason" label="Basis" required /></ActionForm></details>}</Td></tr>)}
             </Table>
             {row.status === 'draft' && perms.has('subcontract:create') && <div className="mt-4"><ActionForm action={X.addWoItemAction.bind(null, id)} submit="Add item" resetOnSuccess><div className="grid sm:grid-cols-4 gap-3"><div className="sm:col-span-2"><Sel name="boq_item_id" label="BOQ item" options={boq} /></div><Txt name="rate" label="Subcontract rate (₹/unit)" required inputMode="decimal" /><Txt name="qty_limit" label="Quantity limit" required inputMode="decimal" /><Txt name="tolerance_bp" label="Tolerance (bp)" required defaultValue="0" help="500 = 5%" /></div></ActionForm></div>}
           </Card>
@@ -155,6 +155,16 @@ export async function Extras({ entity, row, projectId, perms, ctx }: { entity: s
             <Table head={[{ label: 'Drawing' }, { label: 'Revision' }, { label: 'Status' }]}>{items.map((i: any) => <tr key={i.id}><Td>{i.number}</Td><Td>{i.rev}</Td><Td><Badge status={i.status} /></Td></tr>)}</Table>
             {row.status === 'draft' && <div className="mt-4"><ActionForm action={X.addTransmittalItem.bind(null, id)} submit="Add drawing" resetOnSuccess><Sel name="drawing_revision_id" label="Approved revision to send" options={revs} /></ActionForm></div>}
             {row.status === 'sent' && <p className="text-sm mt-3">Sent {fmtDateTime(row.sent_at)}. The distribution record is permanent.</p>}
+          </Card>
+        );
+      }
+      case 'inspections': {
+        const list: any[] = row.checklist ?? []; const open = row.status === 'requested' && perms.has('quality:edit');
+        return (
+          <Card title="Checklist" className="mb-6">
+            {list.length === 0 && <p className="text-sm text-muted mb-2">No checks yet. A completed checklist is a record of what was looked at — not a certificate.</p>}
+            <ul className="divide-y divide-line">{list.map((c, i) => <li key={i} className="py-2 flex justify-between gap-3 items-center"><span>{c.checked ? '✔' : '○'} {c.text}</span>{open && <span className="flex gap-2"><ConfirmButton action={X.checklistAction.bind(null, id)} label={c.checked ? 'Untick' : 'Tick'} confirmText="Change this check?" hidden={{ op: 'toggle', i: String(i) }} /><ConfirmButton action={X.checklistAction.bind(null, id)} label="Remove" confirmText="Remove this check?" hidden={{ op: 'remove', i: String(i) }} /></span>}</li>)}</ul>
+            {open && <div className="mt-3"><ActionForm action={X.checklistAction.bind(null, id)} submit="Add check" resetOnSuccess><input type="hidden" name="op" value="add" /><Txt name="text" label="Check" required placeholder="Rebar cover 40 mm checked at grid C-D" /></ActionForm></div>}
           </Card>
         );
       }

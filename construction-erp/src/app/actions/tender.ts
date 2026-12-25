@@ -5,6 +5,7 @@ import { state, str, int, idem, guard } from '@/lib/form';
 import * as est from '@/lib/domain/estimating';
 import { parseBoqCsv } from '@/lib/rules/boq';
 import { AppError } from '@/lib/db';
+import { remapCsv } from '@/lib/domain/migration';
 
 export async function newRevisionAction(oppId: string, _: FormState, fd: FormData): Promise<FormState> {
   return state(await run({ perm: 'tender:create' }, ({ ctx, q }) => est.newRevision(q, ctx, oppId, str(fd, 'copy') || undefined)), { message: 'Revision created.' });
@@ -14,6 +15,8 @@ export async function importCsvAction(revId: string, _: FormState, fd: FormData)
     const f = fd.get('file'); let text = str(fd, 'text');
     if (f instanceof File && f.size > 0) { if (f.size > 2_000_000) throw new AppError('The file is larger than 2 MB.'); text = await f.text(); }
     if (!text) throw new AppError('Choose a CSV file or paste its contents.');
+    const map = Object.fromEntries(['code', 'description', 'unit', 'qty', 'rate'].map(k => [k, str(fd, 'map_' + k)]));
+    if (Object.values(map).some(Boolean)) text = remapCsv(text, map);   // column mapping for files that use other headings
     const preview = str(fd, 'intent') === 'preview';
     if (preview) { const r = parseBoqCsv(text); return r.errors.length ? { error: `${r.errors.length} row(s) have problems — nothing imported. ` + r.errors.slice(0, 8).map(e => `Row ${e.row}: ${e.message}`).join(' · ') } : { ok: true, message: `Preview OK: ${r.rows.length} rows are valid. Press "Import" to save them.` }; }
     const r = await run({ perm: 'tender:edit', idem: idem(fd) }, ({ ctx, q }) => est.importEstimateCsv(q, ctx, revId, text));
