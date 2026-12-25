@@ -1,0 +1,3 @@
+import { ResendForm } from "@/components/auth/Forms"; import { PageHeader } from "@/components/ui/Layout";
+export const metadata = { title: "Check your email" };
+export default async function Sent({ searchParams }: { searchParams: Promise<{ email?: string }> }) { const { email } = await searchParams; return (<div className="mx-auto max-w-xl px-4 py-10"><PageHeader title="Check your email" description={<>We sent a verification link{email ? <> to <b>{email}</b></> : null}. It expires in 24 hours.</>} /><div className="rounded-lg border border-line bg-surface p-5 shadow-card"><p className="mb-3 text-sm text-ink-500">Nothing arrived? Check spam, or request a new link.</p><ResendForm email={email} /></div></div>); }

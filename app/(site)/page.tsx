@@ -1,0 +1,11 @@
+import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
+const M: Array<[string, string]> = [["Admissions", "Applications, document checklists, merit review, seat matrix, offers and enrolment with an audit trail."], ["Curriculum & registration", "Versioned regulations, prerequisites, credit limits and atomic seat claims that never overbook a section."], ["Timetable & attendance", "Conflict-checked rooms and teachers, session registers and approved corrections."], ["Results", "Mark entry, moderation, approval, publication, revaluation and transcripts under the governing regulation."], ["Fees", "Billed, concession, scholarship, sponsor and paid amounts kept distinct, with idempotent online payments."], ["Isolation", "Every institution’s data is separated by the database itself, not only by application code."]];
+export default function Home() {
+  return (<>
+    <section className="border-b border-line bg-surface"><div className="mx-auto max-w-page px-4 py-14 lg:py-20"><p className="text-sm font-semibold uppercase tracking-wide text-brand-700">College &amp; university ERP</p>
+      <h1 className="mt-2 max-w-3xl text-display font-semibold sm:text-[2.75rem] sm:leading-[3.25rem]">One institutional record, from enquiry to alumni.</h1>
+      <p className="mt-4 max-w-prose text-lg text-ink-500">Registrars, departments, faculty, examinations, finance and students work in one rule-driven workspace.</p>
+      <div className="mt-6 flex flex-wrap gap-3"><Link href="/signup" className={buttonClass("primary")}>Start 14-day free trial</Link><Link href="/demo" className={buttonClass("secondary")}>Request a demo</Link></div><p className="mt-3 text-sm text-ink-500">No card needed for the trial. English, INR billing, GST invoices.</p></div></section>
+    <section className="mx-auto max-w-page px-4 py-12"><h2 className="text-heading font-semibold">Everything the academic year needs</h2><div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{M.map(([t, d]) => (<div key={t} className="rounded-lg border border-line bg-surface p-5 shadow-card"><h3 className="text-lg font-semibold">{t}</h3><p className="mt-1 text-ink-500">{d}</p></div>))}</div></section></>);
+}

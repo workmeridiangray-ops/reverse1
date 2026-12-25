@@ -1,0 +1,3 @@
+import Link from "next/link"; import { ResetForm } from "@/components/auth/Forms"; import { Alert, PageHeader } from "@/components/ui/Layout";
+export const metadata = { title: "Choose a new password" };
+export default async function Reset({ searchParams }: { searchParams: Promise<{ token?: string }> }) { const { token } = await searchParams; return (<div className="mx-auto max-w-md px-4 py-10"><PageHeader title="Choose a new password" />{token ? <div className="rounded-lg border border-line bg-surface p-5 shadow-card"><ResetForm token={token} /></div> : <Alert tone="warn" title="This link is incomplete.">Request a new one from <Link href="/forgot">the reset page</Link>.</Alert>}</div>); }

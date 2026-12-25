@@ -1,0 +1,3 @@
+import { TwoFactorForm } from "@/components/auth/Forms"; import { PageHeader } from "@/components/ui/Layout";
+export const metadata = { title: "Two-factor verification" };
+export default async function TwoFa({ searchParams }: { searchParams: Promise<{ next?: string }> }) { const { next } = await searchParams; return (<div className="mx-auto max-w-md px-4 py-10"><PageHeader title="Two-factor verification" /><div className="rounded-lg border border-line bg-surface p-5 shadow-card"><TwoFactorForm next={next} /></div><p className="mt-4 text-sm text-ink-500">Lost your device? Enter a recovery code instead.</p></div>); }
