@@ -6,14 +6,16 @@ import { Empty, Flash, Money, PageHeader, Status, Table } from "@/components/ui/
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { receivePayment } from "../actions";
 
+import { Pager, PAGE, pageOf, rangeOf } from "@/components/ui/more";
 export const metadata: Metadata = { title: "Invoices & receipts" };
 
-export default async function Invoices({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; customer?: string }> }) {
+export default async function Invoices({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; customer?: string; page?: string }> }) {
   const q = await searchParams; const ctx = await requireCtx(); const sb = await createClient();
-  const { data } = await sb.from("invoices").select("*, customers(name)").order("created_at", { ascending: false }).limit(100);
-  const open = (data ?? []).filter((i: any) => ["posted", "partially_paid"].includes(i.status));
+  const n = pageOf(q.page);
+  const [{ data: found }, { data: open }] = await Promise.all([sb.from("invoices").select("*, customers(name)").order("created_at", { ascending: false }).range(...rangeOf(n)), sb.from("invoices").select("*, customers(name)").in("status", ["posted", "partially_paid"]).order("invoice_date").limit(1000)]);
+  const data = found?.slice(0, PAGE);
   const byCust = new Map<string, any[]>();
-  for (const i of open) byCust.set(i.customer_id, [...(byCust.get(i.customer_id) ?? []), i]);
+  for (const i of (open ?? []) as any[]) byCust.set(i.customer_id, [...(byCust.get(i.customer_id) ?? []), i]);
   const cust = q.customer && byCust.has(q.customer) ? q.customer : undefined;
   const canPay = can(ctx.role, "owner", "accountant", "sales");
   return (
@@ -26,6 +28,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
             <td className="td num"><Money paise={Number(i.total_paise)} /></td><td className="td num"><Money paise={Number(i.paid_paise)} /></td><td className="td num"><Money paise={Number(i.total_paise) - Number(i.paid_paise) - Number(i.credited_paise)} /></td><td className="td"><Status value={i.status} /></td></tr>)}
         </Table>
       ) : <Empty title="No invoices yet" hint="Invoices are created from dispatched sales orders." />}
+      <Pager page={n} more={(found?.length ?? 0) > PAGE} path="/app/invoices" />
       {canPay && byCust.size > 0 && (
         <section className="card mt-6 p-6" aria-labelledby="rcpt">
           <h2 id="rcpt" className="font-semibold">Record a customer receipt</h2>

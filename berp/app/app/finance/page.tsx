@@ -6,6 +6,7 @@ import { Flash, Money, PageHeader, Table } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { closePeriod, manualJournal, reverseJournal } from "../actions";
 
+import { FinanceNav } from "@/components/finance-nav";
 export const metadata: Metadata = { title: "Finance" };
 
 export default async function Finance({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
@@ -25,13 +26,14 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
   return (
     <>
       <PageHeader title="Finance" sub={lock ? `Books are closed through ${lock.locked_through}.` : "No period is closed yet."} />
+      <FinanceNav />
       <Flash ok={q.ok} error={q.error} />
       <h2 className="mb-2 font-semibold">Trial balance</h2>
       <Table head={["Code", "Account", "Type", "Debit", "Credit", "Balance (Dr+ / Cr−)"]} numeric={[3, 4, 5]}>
         {(tb ?? []).map((r: any) => <tr key={r.account_id}><td className="td font-mono">{r.code}</td><td className="td">{r.name}</td><td className="td">{r.type}</td><td className="td num"><Money paise={Number(r.debit_paise)} /></td><td className="td num"><Money paise={Number(r.credit_paise)} /></td><td className="td num"><Money paise={Number(r.balance_paise)} /></td></tr>)}
         <tr className="font-semibold"><td className="td" colSpan={3}>Totals {dr === cr ? "(balanced)" : "(OUT OF BALANCE)"}</td><td className="td num"><Money paise={dr} /></td><td className="td num"><Money paise={cr} /></td><td className="td" /></tr>
       </Table>
-      <p className="mt-3 text-sm">Profit and loss to date: income <Money paise={income} /> − expenses <Money paise={expense} /> = <strong><Money paise={income - expense} /></strong>. Margins use moving item cost at dispatch.</p>
+      <p className="mt-3 text-sm">Profit and loss to date: income <Money paise={income} /> − expenses <Money paise={expense} /> = <strong><Money paise={income - expense} /></strong>. Costs of sales use the item cost on the day goods left.</p>
       <h2 className="mb-2 mt-8 font-semibold">Recent journal entries</h2>
       <Table head={["Entry", "Date", "Source", "Memo", "Amount", ""]} numeric={[4]}>
         {(je ?? []).map((e: any) => <tr key={e.id}><td className="td font-mono">{e.number}</td><td className="td">{e.entry_date}</td><td className="td">{e.source_type}{e.reverses_id ? " (reversal)" : ""}</td><td className="td">{e.memo}</td>

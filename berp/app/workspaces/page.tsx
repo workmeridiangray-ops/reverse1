@@ -12,6 +12,7 @@ export default async function Workspaces({ searchParams }: { searchParams: Promi
   const sb = await createClient();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
+  if (user.factors?.some((f) => f.status === "verified")) { const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel(); if (aal?.currentLevel !== "aal2") redirect("/mfa"); }
   const { data: mem } = await sb.from("memberships").select("tenant_id, role, tenants(name, plan_code, status)").eq("user_id", user.id).eq("active", true);
   return (
     <main id="main" className="mx-auto max-w-xl px-4 py-14">
@@ -26,8 +27,8 @@ export default async function Workspaces({ searchParams }: { searchParams: Promi
         ))}
       </ul>
       <form action={createWorkspace} className="card mt-6 space-y-4 p-6">
-        <h2 className="font-semibold">Create another company</h2>
-        <Field label="Company name" name="name"><TextInput name="name" required minLength={2} /></Field>
+        <h2 className="font-semibold">{mem?.length ? "Create another company" : "Create your company"}</h2>
+        <Field label="Company name" name="name"><TextInput name="name" required minLength={2} defaultValue={mem?.length ? "" : String(user.user_metadata?.company ?? "")} /></Field>
         <SubmitButton>Create workspace</SubmitButton>
       </form>
     </main>

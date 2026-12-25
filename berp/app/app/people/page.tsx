@@ -5,13 +5,16 @@ import { Empty, Field, Flash, PageHeader, Status, Table, TextInput } from "@/com
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { addEmployee, approveLeave, rejectLeave, linkEmployee, offboard, requestLeave } from "../actions2";
 
+import Link from "next/link";
+import { addDepartment } from "../ops-actions";
+import { PeopleNav } from "@/components/people-nav";
 export const metadata: Metadata = { title: "People" };
 
 export default async function People({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const q = await searchParams; const ctx = await requireCtx(); const sb = await createClient();
   const mgr = can(ctx.role, "owner", "manager");
   const [{ data: emps }, { data: leave }, { data: branches }] = await Promise.all([
-    sb.from("employees").select("*, branches(code)").order("code"),
+    sb.from("employees").select("*, branches(code), departments(name)").order("code"),
     sb.from("leave_requests").select("*, employees(full_name, user_id)").order("created_at", { ascending: false }).limit(50),
     sb.from("branches").select("id,code").eq("active", true),
   ]);
@@ -19,11 +22,11 @@ export default async function People({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <PageHeader title="People" sub={mgr ? "Employee records are visible to owners and managers only." : "Your record and leave requests."} />
-      <Flash ok={q.ok} error={q.error} />
+      <PeopleNav /><Flash ok={q.ok} error={q.error} />
       {(emps?.length ?? 0) > 0 ? (
         <Table head={["Code", "Name", "Title", "Branch", "Joined", "Login", "Status", ""]}>
           {(emps ?? []).map((e: any) => (
-            <tr key={e.id}><td className="td font-mono">{e.code}</td><td className="td font-medium">{e.full_name}</td><td className="td">{e.job_title || "—"}</td><td className="td">{e.branches?.code ?? "—"}</td><td className="td">{e.joined_on}</td>
+            <tr key={e.id}><td className="td font-mono">{e.code}</td><td className="td font-medium"><Link className="text-brand underline" href={`/app/people/${e.id}`}>{e.full_name}</Link></td><td className="td">{e.job_title || "—"}{e.departments && <div className="text-xs text-muted">{e.departments.name}</div>}</td><td className="td">{e.branches?.code ?? "—"}</td><td className="td">{e.joined_on}</td>
               <td className="td">{e.user_id ? "Linked" : mgr ? (
                 <form action={linkEmployee} className="flex gap-1"><input type="hidden" name="id" value={e.id} /><input name="email" type="email" required placeholder="member email" aria-label={`Link login for ${e.full_name}`} className="input w-44" /><button className="btn">Link</button></form>) : "—"}</td>
               <td className="td">{e.left_on ? `Left ${e.left_on}` : "Active"}</td>
@@ -38,6 +41,7 @@ export default async function People({ searchParams }: { searchParams: Promise<{
           <Field label="Branch" name="branch"><select id="branch" name="branch" className="input"><option value="">—</option>{(branches ?? []).map((b: any) => <option key={b.id} value={b.id}>{b.code}</option>)}</select></Field>
           <div className="sm:col-span-3"><SubmitButton>Add employee</SubmitButton></div></form>
       )}
+      {mgr && <form action={addDepartment} className="card mt-3 flex items-end gap-2 p-4"><label className="text-sm">New department<input name="name" required minLength={2} maxLength={60} className="input mt-1" /></label><SubmitButton variant="plain">Add department</SubmitButton></form>}
       <h2 className="mb-2 mt-8 font-semibold">Leave</h2>
       <Table head={["Employee", "From", "To", "Type", "Reason", "Status", ""]}>
         {(leave ?? []).map((l: any) => <tr key={l.id}><td className="td">{l.employees?.full_name}</td><td className="td">{l.from_date}</td><td className="td">{l.to_date}</td><td className="td">{l.kind}</td><td className="td">{l.reason || "—"}</td><td className="td"><Status value={l.status} />{l.decision_reason && <span className="ml-2 text-xs text-muted">{l.decision_reason}</span>}</td>

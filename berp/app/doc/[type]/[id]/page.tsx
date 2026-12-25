@@ -9,8 +9,8 @@ import { renderTemplate, type Placeholder } from "@/lib/rules/template";
 import { PrintButton } from "@/components/ui/PrintButton";
 
 export const metadata: Metadata = { title: "Document", robots: { index: false } };
-const TYPES = { invoice: "Tax Invoice", order: "Sales Order", dispatch: "Delivery Note", po: "Purchase Order" } as const;
-const TEMPLATE_KEY = { invoice: "invoice", order: "sales_order", dispatch: "delivery_note", po: "purchase_order" } as const;
+const TYPES = { invoice: "Tax Invoice", order: "Sales Order", dispatch: "Delivery Note", po: "Purchase Order", quote: "Quotation" } as const;
+const TEMPLATE_KEY = { invoice: "invoice", order: "sales_order", dispatch: "delivery_note", po: "purchase_order", quote: "sales_order" } as const;
 type Line = { code: string; name: string; qty: number; unit?: string; price?: number; disc?: number; rate?: number; net?: number; tax?: number };
 
 export default async function Doc({ params }: { params: Promise<{ type: string; id: string }> }) {
@@ -33,6 +33,12 @@ export default async function Doc({ params }: { params: Promise<{ type: string; 
     number = d.number; date = d.order_date; party = { name: d.customers?.name ?? "", gstin: d.customers?.gstin ?? null }; notes = d.notes;
     lines = (ls ?? []).map((l: any) => { const n = lineNet(l.qty, Number(l.unit_price_paise), l.discount_bp); return { code: l.items?.sku, name: l.items?.name, qty: Number(l.qty), unit: l.items?.unit, price: Number(l.unit_price_paise), disc: l.discount_bp, rate: l.tax_rate_bp, net: n, tax: lineTax(n, l.tax_rate_bp) }; });
     extra = [["Ship from", d.warehouses?.name ?? ""], ["Status", d.status.replace(/_/g, " ")]];
+  } else if (t === "quote") {
+    const { data: d } = await sb.from("quotations").select("*, customers(name,gstin)").eq("id", id).maybeSingle(); if (!d) notFound();
+    const { data: ls } = await sb.from("quotation_lines").select("*, items(sku,name,unit)").eq("quotation_id", id).order("line_no");
+    number = `${d.number} v${d.version}`; date = String(d.created_at).slice(0, 10); party = { name: d.customers?.name ?? "", gstin: d.customers?.gstin ?? null }; partyLabel = "Quotation for"; notes = d.notes;
+    lines = (ls ?? []).map((l: any) => { const n = lineNet(l.qty, Number(l.unit_price_paise), l.discount_bp); return { code: l.items?.sku, name: l.items?.name, qty: Number(l.qty), unit: l.items?.unit, price: Number(l.unit_price_paise), disc: l.discount_bp, rate: l.tax_rate_bp, net: n, tax: lineTax(n, l.tax_rate_bp) }; });
+    extra = [["Valid until", d.valid_until]];
   } else if (t === "dispatch") {
     const { data: d } = await sb.from("dispatches").select("*, sales_orders(number, customers(name,gstin), warehouses(name))").eq("id", id).maybeSingle(); if (!d) notFound();
     const { data: ls } = await sb.from("dispatch_lines").select("qty, sales_order_lines(items(sku,name,unit))").eq("dispatch_id", id);

@@ -1,39 +1,45 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireCtx } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
-import { act, must, str } from "@/lib/action";
 import { Flash, PageHeader, Status, Table } from "@/components/ui/kit";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import Link from "next/link";
-
+import * as a from "./actions";
 export const metadata: Metadata = { title: "Platform admin" };
-
-async function setStatus(f: FormData) {
-  "use server";
-  await act("/platform", "/platform", "Workspace status updated", async (sb) => { must(await sb.rpc("admin_set_tenant_status", { p_tenant: str(f, "id"), p_status: str(f, "status"), p_note: str(f, "note") })); });
-}
-
-export default async function Platform({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const q = await searchParams; const ctx = await requireCtx();
-  if (!ctx.isPlatformAdmin) redirect("/app");
-  const sb = await createClient();
-  const { data } = await sb.rpc("admin_list_tenants");
-  const rows = (data as any[]) ?? [];
-  return (
-    <main id="main" className="mx-auto max-w-page p-4 md:p-8">
-      <PageHeader title="Platform admin" sub="Subscriber accounts only. Customer business documents are not visible here." actions={<Link className="btn" href="/app">Back to workspace</Link>} />
-      <Flash ok={q.ok} error={q.error} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        {["trial", "active", "past_due", "suspended"].map((s) => <div key={s} className="card p-4"><p className="text-sm text-muted">{s.replace("_", " ")}</p><p className="text-2xl font-semibold">{rows.filter((r) => r.status === s).length}</p></div>)}
-      </div>
-      <Table head={["Workspace", "Plan", "Status", "Members", "Trial ends", "Action"]} numeric={[3]}>
-        {rows.map((r) => (
-          <tr key={r.id}><td className="td font-medium">{r.name}</td><td className="td">{r.plan_code}</td><td className="td"><Status value={r.status} /></td><td className="td num">{r.members}</td><td className="td">{String(r.trial_ends_at).slice(0, 10)}</td>
-            <td className="td"><form action={setStatus} className="flex flex-wrap gap-2"><input type="hidden" name="id" value={r.id} />
-              <select name="status" aria-label={`New status for ${r.name}`} className="input w-36" defaultValue={r.status}>{["trial", "active", "past_due", "suspended", "cancelled"].map((s) => <option key={s}>{s}</option>)}</select>
-              <input name="note" required minLength={3} placeholder="Reason / reference" aria-label="Reason" className="input w-48" /><SubmitButton variant="plain">Apply</SubmitButton></form></td></tr>))}
-      </Table>
-    </main>
-  );
+const TABS: [string, string, string[]][] = [["accounts", "Accounts", ["owner", "billing", "support"]], ["billing", "Billing and coupons", ["owner", "billing"]], ["jobs", "Failed jobs", ["owner", "support"]], ["comms", "Announcements and incidents", ["owner", "support"]], ["leads", "Demo requests", ["owner", "billing", "support"]], ["policies", "Policy pages", ["owner"]], ["staff", "Platform staff", ["owner"]]];
+const d = (s: unknown) => String(s ?? "").slice(0, 16).replace("T", " ");
+const L = ({ t, children }: { t: string; children: React.ReactNode }) => <label className="text-sm">{t}{children}</label>;
+export default async function Platform({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const q = await searchParams, ctx = await requireCtx(); if (!ctx.isPlatformAdmin) redirect("/app");
+  const sb = await createClient(), duty = String((await sb.rpc("my_platform_duty")).data ?? ""), tabs = TABS.filter((t) => t[2].includes(duty)), tab = tabs.find((t) => t[0] === q.tab)?.[0] ?? "accounts", get = async (fn: string, args = {}) => ((await sb.rpc(fn, args)).data ?? []) as any[];
+  const inp = "input mt-1"; let body: React.ReactNode = null;
+  if (tab === "accounts") {
+    const rows = await get("admin_list_tenants"), sup = q.support && rows.some((r) => r.id === q.support) ? await sb.rpc("support_view", { p_tenant: q.support }) : null, v = sup?.data as any;
+    body = <><div className="mb-4 grid gap-3 sm:grid-cols-4">{["trial", "active", "past_due", "suspended"].map((s) => <div key={s} className="card p-4"><p className="text-sm text-muted">{s.replace("_", " ")}</p><p className="text-2xl font-semibold">{rows.filter((r) => r.status === s).length}</p></div>)}</div>
+      {sup?.error && <Flash error={sup.error.message} />}{v && <section className="card mb-4 p-5 text-sm" aria-label="Support view"><h2 className="font-semibold">Support view: {rows.find((r) => r.id === q.support)?.name}</h2><p>Customer asked: {v.reason}. Access ends {d(v.expires_at)}. This look was logged for them.</p><p>{Object.entries(v.counts).map(([k, n]) => `${n} ${k}`).join(" · ")} · books {v.books_balance ? "balance" : "DO NOT BALANCE"} · {v.failed_webhooks} failed webhooks</p><ul className="mt-2">{v.recent.map((r: any, i: number) => <li key={i}>{d(r.at)} {r.action} {r.table_name}</li>)}</ul></section>}
+      <Table head={["Workspace", "Plan", "Status", "Members", "Trial ends", "Support", "Action"]} numeric={[3]}>{rows.map((r) => <tr key={r.id}><td className="td font-medium">{r.name}{r.closing_at && <div className="text-xs text-danger">closes {d(r.closing_at)}</div>}</td><td className="td">{r.plan_code}</td><td className="td"><Status value={r.status} /></td><td className="td num">{r.members}</td><td className="td">{String(r.trial_ends_at).slice(0, 10)}</td><td className="td">{r.support_until && duty !== "billing" ? <Link className="text-brand underline" href={`/platform?support=${r.id}`}>View until {d(r.support_until)}</Link> : "Not allowed"}</td>
+        <td className="td">{duty !== "support" && <form action={a.setStatus} className="flex flex-wrap gap-2"><input type="hidden" name="id" value={r.id} /><select name="status" aria-label={`New status for ${r.name}`} className="input w-36" defaultValue={r.status}>{["trial", "active", "past_due", "suspended", "cancelled"].map((s) => <option key={s}>{s}</option>)}</select><input name="note" required minLength={3} placeholder="Reason / reference" aria-label={`Reason for ${r.name}`} className="input w-48" /><SubmitButton variant="plain">Apply</SubmitButton></form>}</td></tr>)}</Table></>;
+  } else if (tab === "billing") {
+    const [ev, cs] = await Promise.all([get("admin_billing_events"), get("admin_coupons")]);
+    body = <><h2 className="mb-2 font-semibold">Coupons</h2><Table head={["Code", "What it gives", "Plan", "Until", "Used", ""]}>{cs.map((c) => <tr key={c.code}><td className="td font-mono">{c.code}</td><td className="td">{c.description}</td><td className="td">{c.plan_code ?? "any"}</td><td className="td">{c.valid_until}</td><td className="td">{c.uses} of {c.max_uses}</td><td className="td">{c.active ? <form action={a.endCoupon}><input type="hidden" name="code" value={c.code} /><button className="btn">End {c.code}</button></form> : "Ended"}</td></tr>)}{!cs.length && <tr><td className="td text-muted" colSpan={6}>No coupons.</td></tr>}</Table>
+      <form action={a.saveCoupon} className="card mt-3 flex flex-wrap items-end gap-2 p-4"><L t="Code"><input name="code" required pattern="[A-Za-z0-9]{3,20}" className={inp} /></L><L t="What it gives"><input name="description" required className={inp} /></L><L t="Razorpay offer id"><input name="offer" required className={inp} /></L><L t="Plan"><select name="plan" className={inp}><option value="">Any</option><option>starter</option><option>growth</option><option>scale</option></select></L><L t="Until"><input name="until" type="date" required className={inp} /></L><L t="Most uses"><input name="max" type="number" min={1} required defaultValue={100} className={inp} /></L><SubmitButton>Create coupon</SubmitButton></form>
+      <h2 className="mb-2 mt-8 font-semibold">Billing events</h2><Table head={["When", "Workspace", "Event", "Plan", "Reference", "Note"]}>{ev.map((e, i) => <tr key={i}><td className="td">{d(e.at)}</td><td className="td">{e.tenant}</td><td className="td">{e.kind.replace(/_/g, " ")}</td><td className="td">{e.plan}</td><td className="td font-mono text-xs">{e.ref}</td><td className="td">{e.note}</td></tr>)}</Table></>;
+  } else if (tab === "jobs") {
+    const js = await get("admin_failed_jobs"); body = <Table head={["When", "Job", "Workspace", "What", "Tries", "Error", ""]}>{js.map((j) => <tr key={j.id}><td className="td">{d(j.at)}</td><td className="td">{j.job}</td><td className="td">{j.tenant}</td><td className="td">{j.what}</td><td className="td">{j.attempts}</td><td className="td">{j.error}</td><td className="td"><form action={a.retryJob}><input type="hidden" name="job" value={j.job} /><input type="hidden" name="id" value={j.id} /><button className="btn">Try again</button></form></td></tr>)}{!js.length && <tr><td className="td text-muted" colSpan={7}>Nothing has failed.</td></tr>}</Table>;
+  } else if (tab === "comms") {
+    const [{ data: an }, { data: inc }] = await Promise.all([sb.from("announcements").select("*"), sb.from("incidents").select("*").is("resolved_at", null)]);
+    const st = <select name="status" className={inp}>{["investigating", "identified", "monitoring", "resolved"].map((s) => <option key={s}>{s}</option>)}</select>;
+    body = <><h2 className="font-semibold">Announcements showing now</h2><ul className="my-2 text-sm">{(an ?? []).map((x: any) => <li key={x.id} className="flex items-center gap-2">{x.title} (until {d(x.ends_at)})<form action={a.endAnnouncement}><input type="hidden" name="id" value={x.id} /><button className="text-danger underline">Remove</button></form></li>)}{!an?.length && <li className="text-muted">None.</li>}</ul>
+      <form action={a.announce} className="card flex flex-wrap items-end gap-2 p-4"><L t="Title"><input name="title" required className={inp} /></L><L t="Details"><input name="body" className={inp} /></L><L t="Show until"><input name="until" type="date" required className={inp} /></L><SubmitButton>Publish announcement</SubmitButton></form>
+      <h2 className="mb-2 mt-8 font-semibold">Open incidents</h2>{(inc ?? []).map((x: any) => <form key={x.id} action={a.incident} className="card mb-2 flex flex-wrap items-end gap-2 p-4"><p className="w-full font-medium">{x.title} · {x.status}</p><input type="hidden" name="id" value={x.id} /><L t="New status">{st}</L><L t="Update"><input name="message" required minLength={3} className={inp} /></L><SubmitButton variant="plain">Post update</SubmitButton></form>)}
+      <form action={a.incident} className="card flex flex-wrap items-end gap-2 p-4"><L t="New incident"><input name="title" required className={inp} /></L><L t="Status">{st}</L><L t="First message"><input name="message" required minLength={3} className={inp} /></L><SubmitButton>Open incident</SubmitButton></form></>;
+  } else if (tab === "leads") {
+    const ls = await get("admin_leads"); body = <Table head={["When", "Kind", "From", "Message", ""]}>{ls.map((l) => <tr key={l.id}><td className="td">{d(l.created_at)}</td><td className="td">{l.kind}</td><td className="td">{l.name}, {l.company}<div className="text-xs">{l.email}</div></td><td className="td whitespace-pre-line">{l.message}</td><td className="td">{l.handled_at ? "Handled" : <form action={a.handleLead}><input type="hidden" name="id" value={l.id} /><button className="btn">Mark handled</button></form>}</td></tr>)}{!ls.length && <tr><td className="td text-muted" colSpan={5}>No requests yet.</td></tr>}</Table>;
+  } else if (tab === "staff") {
+    const ss = await get("admin_staff"); body = <><Table head={["Email", "Duty"]}>{ss.map((s) => <tr key={s.user_id}><td className="td">{s.email}</td><td className="td">{s.duty}</td></tr>)}</Table><form action={a.setStaff} className="card mt-3 flex flex-wrap items-end gap-2 p-4"><L t="Email"><input name="email" type="email" required className={inp} /></L><L t="Duty"><select name="duty" className={inp}><option value="support">Support</option><option value="billing">Billing</option><option value="owner">Owner</option><option value="none">Remove</option></select></L><SubmitButton>Save</SubmitButton></form></>;
+  } else {
+    const { data: ps } = await sb.from("policy_pages").select("*"); body = <><p className="mb-3 max-w-prose text-sm text-muted">Paste text your lawyer has approved. A page only appears on the website once it is published here.</p>{[["terms", "Terms of service"], ["privacy", "Privacy policy"], ["refunds", "Refund policy"], ["dpa", "Data processing agreement"]].map(([s, l]) => { const p = (ps ?? []).find((x: any) => x.slug === s) as any; return <form key={s} action={a.publishPolicy} className="card mb-3 space-y-2 p-4"><input type="hidden" name="slug" value={s} /><h2 className="font-semibold">{l} <span className="text-sm font-normal text-muted">{p ? `published ${d(p.published_at)}, approved by ${p.approved_by}` : "not published"}</span></h2><textarea name="body" required minLength={50} rows={4} defaultValue={p?.body} aria-label={`${l} text`} className="input py-2" /><div className="flex flex-wrap items-end gap-2"><L t="Approved by"><input name="by" required minLength={3} className={inp} /></L><SubmitButton variant="plain">Publish</SubmitButton></div></form>; })}</>;
+  }
+  return (<main id="main" className="mx-auto max-w-page p-4 md:p-8"><PageHeader title="Platform admin" sub={`Signed in as platform ${duty}. Customer business documents are not visible here.`} actions={<Link className="btn" href="/app">Back to workspace</Link>} /><nav aria-label="Platform pages" className="mb-4 flex flex-wrap gap-2">{tabs.map(([k, l]) => <Link key={k} className={`btn ${k === tab ? "btn-primary" : ""}`} href={`/platform?tab=${k}`}>{l}</Link>)}</nav><Flash ok={q.ok} error={q.error} />{body}</main>);
 }

@@ -16,7 +16,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <input type="hidden" name="next" value={q.next ?? ""} />
         <Field label="Work email" name="email"><TextInput name="email" type="email" required autoComplete="email" placeholder="you@company.in" /></Field>
         <Field label="Password" name="password"><TextInput name="password" type="password" required autoComplete="current-password" /></Field>
-        <SubmitButton>Sign in</SubmitButton>
+        <div className="flex items-center justify-between"><SubmitButton>Sign in</SubmitButton><Link className="text-sm text-brand underline" href="/forgot">Forgot password?</Link></div>
       </form>
       <p className="mt-4 text-sm text-muted">New here? <Link className="text-brand underline" href="/signup">Start a free trial</Link></p>
     </main>

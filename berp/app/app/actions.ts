@@ -3,6 +3,7 @@ import { act, must, num, str } from "@/lib/action";
 import { parseInr } from "@/lib/rules/money";
 import { parseLots, totalQty, type Tracking } from "@/lib/rules/lots";
 import { customFromForm } from "@/lib/customfields";
+import { readLines } from "@/lib/lines";
 
 // ---- masters
 export async function saveCustomer(f: FormData) {
@@ -36,14 +37,7 @@ export async function setActive(f: FormData) {
 // ---- sales
 export async function createOrder(f: FormData) {
   await act("/app/sales/new", "/app/sales", "Order created", async (sb) => {
-    const lines: { item_id: string; qty: number; discount_bp?: number }[] = [];
-    for (let i = 0; i < 8; i++) {
-      const item = str(f, `item_${i}`); if (!item) continue;
-      const qty = str(f, `qty_${i}`); if (!/^\d+(\.\d{1,3})?$/.test(qty) || Number(qty) <= 0) throw new Error(`Line ${i + 1}: enter a quantity above zero (up to 3 decimals)`);
-      const d = str(f, `disc_${i}`);
-      lines.push({ item_id: item, qty: Number(qty), discount_bp: d ? Math.round(Number(d) * 100) : 0 });
-    }
-    if (!lines.length) throw new Error("Add at least one line");
+    const lines = await readLines(sb, f);
     const custom = await customFromForm(sb, "sales_order", f, { enforceRequired: false });
     const id = must(await sb.rpc("create_sales_order", { p_customer: str(f, "customer"), p_warehouse: str(f, "warehouse"), p_lines: lines, p_notes: str(f, "notes") }));
     if (Object.keys(custom).length) must(await sb.rpc("set_order_custom", { p_order: id, p_custom: custom }));
@@ -183,6 +177,6 @@ export async function addWarehouse(f: FormData) {
 export async function saveWorkspaceSettings(f: FormData) {
   await act("/app/settings", "/app/settings", "Settings saved", async (sb) => {
     const t = (await sb.rpc("current_tenant")).data;
-    must(await sb.from("tenants").update({ name: str(f, "name"), credit_check: f.get("credit_check") === "on", bill_tolerance_bp: Math.round(num(f, "tolerance") * 100) }).eq("id", t).select());
+    must(await sb.from("tenants").update({ name: str(f, "name"), credit_check: f.get("credit_check") === "on", bill_tolerance_bp: Math.round(num(f, "tolerance") * 100), costing_method: str(f, "costing") === "standard" ? "standard" : "moving_average" }).eq("id", t).select());
   });
 }

@@ -11,7 +11,7 @@ export function checkEnv(env: Record<string, string | undefined> = process.env):
   return {
     ok: problems.length === 0, problems,
     optional: {
-      serviceRole: !!env.SUPABASE_SERVICE_ROLE_KEY, cronSecret: !!env.CRON_SECRET && env.CRON_SECRET.length >= 16,
+      serviceRole: !!env.SUPABASE_SERVICE_ROLE_KEY, email: !!(env.BREVO_API_KEY && env.EMAIL_FROM), appUrl: !!env.APP_URL, cronSecret: !!env.CRON_SECRET && env.CRON_SECRET.length >= 16,
       razorpay: !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET),
     },
   };

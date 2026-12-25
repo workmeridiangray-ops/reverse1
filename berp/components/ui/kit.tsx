@@ -25,6 +25,7 @@ const TONES: Record<string, string> = {
   posted: "info", partially_paid: "warn", paid: "ok", reversed: "danger",
   pending: "warn", approved: "ok", rejected: "danger",
   open: "info", partially_received: "warn", received: "ok", billed: "ok",
+  sent: "info", accepted: "ok", superseded: "neutral", quoted: "info", won: "ok", lost: "neutral", picked: "info", packed: "info", shipped: "ok", todo: "neutral", doing: "info", done: "ok",
   trial: "warn", active: "ok", past_due: "danger", suspended: "danger",
 };
 export function Status({ value }: { value: string }) {

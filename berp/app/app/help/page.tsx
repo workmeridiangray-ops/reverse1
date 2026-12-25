@@ -3,8 +3,8 @@ import { PageHeader } from "@/components/ui/kit";
 
 export const metadata: Metadata = { title: "Help" };
 const FLOW = [
-  ["Set up", "Add customers, suppliers and items (or import CSVs). Add warehouses under Settings. Opening stock goes in through Inventory → Stock adjustment."],
-  ["Sell", "Sales orders → New order. Confirm to reserve stock. If a line is short, Request purchases."],
+  ["Set up", "Add customers, suppliers and items (or import CSVs). Add warehouses under Settings. Opening stock goes in through Finance → Opening balances."],
+  ["Sell", "Start with an enquiry or quotation, or go straight to Sales orders → New order. Confirm to reserve stock. If a line is short, Request purchases."],
   ["Buy", "Purchasing → approve the request with a supplier and cost. Receive goods (partial is fine); waiting orders are reserved automatically. Post the supplier bill; bills outside tolerance need a manager and a reason."],
   ["Ship and bill", "On the order: Dispatch what is reserved, then Create invoice. Record receipts under Invoices & receipts."],
   ["Correct", "Never edit posted documents. Issue a credit note (with optional restock), reverse a manual journal, or adjust stock with a reason."],

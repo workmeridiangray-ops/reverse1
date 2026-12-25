@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { deliver, type Delivery } from "@/lib/webhook";
+import { emailConfigured, sendEmail } from "@/lib/email";
 import { serviceClient } from "@/lib/supabase/service";
 
 export const dynamic = "force-dynamic";
@@ -25,8 +26,16 @@ async function run(req: Request) {
     await sb.rpc("record_webhook_result", { p_id: d.id, p_ok: o.ok, p_status: o.status, p_error: o.error });
     return o.ok;
   }));
+  let emails = 0;
+  if (emailConfigured() && process.env.APP_URL) {
+    const { data: due } = await sb.rpc("claim_notification_emails", { p_limit: 25 });
+    for (const m of (due ?? []) as { id: string; email: string; title: string; link: string }[]) {
+      const ok = await sendEmail(m.email, m.title, m.title, { href: process.env.APP_URL.replace(/\/$/, "") + m.link, label: "Open in BERP" });
+      await sb.rpc("record_email_result", { p_id: m.id, p_ok: ok }); if (ok) emails++;
+    }
+  }
   if (Math.random() < 0.01) await sb.rpc("purge_webhook_deliveries");
-  return Response.json({ claimed: rows.length, delivered: results.filter(Boolean).length });
+  return Response.json({ claimed: rows.length, delivered: results.filter(Boolean).length, emails });
 }
 export const GET = run;
 export const POST = run;

@@ -4,6 +4,7 @@ import { act, must, num, str } from "@/lib/action";
 import { parseInr } from "@/lib/rules/money";
 import { validateImport, type ImportKind } from "@/lib/rules/csv";
 import { requireCtx } from "@/lib/session";
+import { createClient } from "@/lib/supabase/server";
 import { customFromForm } from "@/lib/customfields";
 import { validateTemplateText } from "@/lib/rules/template";
 
@@ -161,9 +162,11 @@ export async function startCheckout(f: FormData) {
     const key = process.env.RAZORPAY_KEY_ID, secret = process.env.RAZORPAY_KEY_SECRET;
     const planId = process.env[`RAZORPAY_PLAN_${plan.toUpperCase()}_${cycle.toUpperCase()}`];
     if (!key || !secret || !planId) throw new Error("Online billing is not configured yet. Contact support to activate your plan.");
+    const coupon = str(f, "coupon"); let offer: string | undefined;
+    if (coupon) offer = must(await (await createClient()).rpc("redeem_coupon", { p_code: coupon, p_plan: plan })) as string;
     const res = await fetch("https://api.razorpay.com/v1/subscriptions", {
       method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${key}:${secret}`).toString("base64")}` },
-      body: JSON.stringify({ plan_id: planId, total_count: cycle === "yearly" ? 10 : 120, customer_notify: 1, notes: { tenant_id: ctx.tenant.id, plan, cycle } }),
+      body: JSON.stringify({ plan_id: planId, total_count: cycle === "yearly" ? 10 : 120, customer_notify: 1, ...(offer ? { offer_id: offer } : {}), notes: { tenant_id: ctx.tenant.id, plan, cycle } }),
     });
     const j: any = await res.json().catch(() => ({}));
     if (!res.ok || !j.short_url) throw new Error("The payment provider rejected the request. Try again or contact support.");
@@ -246,5 +249,16 @@ export async function saveTemplate(f: FormData) {
   await act("/app/settings", "/app/settings", "Template saved as a new version", async (sb) => {
     for (const k of ["header", "footer"]) { const bad = validateTemplateText(str(f, k)); if (bad) throw new Error(`${k === "header" ? "Header" : "Footer"}: ${bad}`); }
     must(await sb.rpc("save_document_template", { p_type: str(f, "doc_type"), p_from: str(f, "from") || new Date().toISOString().slice(0, 10), p_header: str(f, "header"), p_footer: str(f, "footer"), p_gstin: f.get("show_gstin") === "on", p_bank: f.get("show_bank") === "on", p_tax: f.get("show_tax") === "on" }));
+  });
+}
+
+/** Asks the provider to stop at the end of the paid period. The provider's webhook then ends the subscription here. */
+export async function cancelSubscription() {
+  await act("/app/settings", "/app/settings", "The subscription will not renew", async (sb) => {
+    const ctx = await requireCtx(); if (ctx.role !== "owner") throw new Error("Only the owner can manage billing");
+    const { data: t } = await sb.from("tenants").select("provider_subscription_ref").eq("id", ctx.tenant.id).single(), key = process.env.RAZORPAY_KEY_ID, secret = process.env.RAZORPAY_KEY_SECRET;
+    if (!t?.provider_subscription_ref || !key || !secret) throw new Error("There is no online subscription to cancel");
+    const r = await fetch(`https://api.razorpay.com/v1/subscriptions/${encodeURIComponent(t.provider_subscription_ref)}/cancel`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${Buffer.from(`${key}:${secret}`).toString("base64")}` }, body: JSON.stringify({ cancel_at_cycle_end: 1 }) });
+    if (!r.ok) throw new Error("The payment provider did not accept the cancellation. Try again or contact support.");
   });
 }

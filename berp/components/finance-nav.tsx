@@ -1,0 +1,2 @@
+import Link from "next/link";
+export const FinanceNav = () => <nav aria-label="Finance pages" className="mb-4 flex flex-wrap gap-2 text-sm">{[["/app/finance", "Overview"], ["/app/finance/statements", "Profit and loss, balance sheet"], ["/app/finance/ledger", "Account ledger"], ["/app/finance/bills", "Supplier bills"], ["/app/finance/expenses", "Expenses and accounts"], ["/app/finance/opening", "Opening balances"]].map(([h, l]) => <Link key={h} className="btn" href={h!}>{l}</Link>)}</nav>;

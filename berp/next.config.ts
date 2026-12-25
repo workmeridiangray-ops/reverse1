@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   output: "standalone",
+  experimental: { serverActions: { bodySizeLimit: "4mb" } }, // attachments up to 3 MB, imports up to 2 MB
   outputFileTracingRoot: process.cwd(),
   async headers() {
     return [

@@ -8,10 +8,13 @@ import { addBranch, addMember, addWarehouse, choosePlan, saveWorkspaceSettings, 
 import { saveCompanyDetails, saveCustomField, saveTemplate, toggleCustomField } from "../actions2";
 import { createApiKey, createDelegation, createWebhook, deactivateRule, revokeDelegation, retryDelivery, revokeApiKey, saveApprovalRule, startCheckout, toggleWebhook } from "../actions2";
 
+import { changeRole, inviteMember, revokeInvite } from "../shared-actions";
+import { closeWorkspace, grantSupport, keepWorkspace, revokeSupport } from "../ops-actions";
+import { cancelSubscription } from "../actions2";
 export const metadata: Metadata = { title: "Settings" };
 const ROLES = ["owner", "manager", "sales", "purchasing", "warehouse", "accountant", "viewer"];
 
-export default async function Settings({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; newkey?: string; newsecret?: string }> }) {
+export default async function Settings({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; newkey?: string; newsecret?: string; invited?: string; invitelink?: string }> }) {
   const q = await searchParams; const ctx = await requireCtx();
   if (!can(ctx.role, "owner", "manager")) redirect("/app");
   const sb = await createClient(); const owner = ctx.role === "owner";
@@ -30,6 +33,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     sb.from("webhook_deliveries").select("id,event_type,status,attempts,last_status,last_error,created_at,webhook_endpoints!inner(url)").order("created_at", { ascending: false }).limit(15),
     sb.from("approval_delegations").select("id,from_user,to_user,starts_on,ends_on,active").eq("active", true).order("ends_on"),
   ]);
+  const [{ data: invs }, { data: grants }, { data: bill }] = owner ? await Promise.all([sb.from("invitations").select("id,email,role,expires_at").is("accepted_at", null).is("revoked_at", null).order("created_at"), sb.from("support_grants").select("id,reason,expires_at").is("revoked_at", null).gt("expires_at", new Date().toISOString()), sb.from("subscription_events").select("created_at,kind,plan_code,provider_ref,note").order("created_at", { ascending: false }).limit(12)]) : [{ data: [] as any[] }, { data: [] as any[] }, { data: [] as any[] }];
   const nameOf = (id: string) => ((team as any[]) ?? []).find((m) => m.user_id === id)?.email ?? id.slice(0, 8);
   return (
     <>
@@ -37,9 +41,15 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <Flash ok={q.ok} error={q.error} />
       <h2 className="mb-2 font-semibold">Team</h2>
       <Table head={["Email", "Name", "Role", "Status", ""]}>
-        {((team as any[]) ?? []).map((m) => <tr key={m.user_id}><td className="td">{m.email}</td><td className="td">{m.full_name || "—"}</td><td className="td">{m.role}</td><td className="td">{m.active ? "Active" : "Deactivated"}</td>
+        {((team as any[]) ?? []).map((m) => <tr key={m.user_id}><td className="td">{m.email}</td><td className="td">{m.full_name || "—"}</td><td className="td">{owner && m.user_id !== ctx.userId ? <form action={changeRole} className="flex gap-1"><input type="hidden" name="user" value={m.user_id} /><select name="role" defaultValue={m.role} aria-label={`Role of ${m.email}`} className="input w-32">{ROLES.map((r) => <option key={r}>{r}</option>)}</select><button className="btn">Change</button></form> : m.role}</td><td className="td">{m.active ? "Active" : "Deactivated"}</td>
           <td className="td">{owner && m.user_id !== ctx.userId && <form action={toggleMember}><input type="hidden" name="user" value={m.user_id} /><input type="hidden" name="active" value={String(!m.active)} /><button className="btn">{m.active ? "Deactivate" : "Reactivate"}</button></form>}</td></tr>)}
       </Table>
+      {owner && <>
+        {q.invited && <Flash ok={`Invitation emailed to ${q.invited}.`} />}
+        {q.invitelink && <div role="status" className="mt-3 rounded-md border border-warn bg-warn-bg p-4 text-warn"><p className="font-semibold">Send this link to the person you invited. It works once, for 7 days, and is shown only now.</p><code className="mt-1 block break-all text-ink">{q.invitelink}</code></div>}
+        <form action={inviteMember} className="card mt-3 flex flex-wrap items-end gap-3 p-4"><h3 className="w-full font-semibold">Invite someone new</h3><label className="text-sm">Email to invite<input name="email" type="email" required className="input mt-1" /></label><label className="text-sm">Their role<select name="role" defaultValue="sales" className="input mt-1">{ROLES.map((r) => <option key={r}>{r}</option>)}</select></label><SubmitButton>Send invitation</SubmitButton></form>
+        {!!invs?.length && <Table head={["Invited", "Role", "Expires", ""]}>{invs.map((i: any) => <tr key={i.id}><td className="td">{i.email}</td><td className="td">{i.role}</td><td className="td">{String(i.expires_at).slice(0, 10)}</td><td className="td"><form action={revokeInvite}><input type="hidden" name="id" value={i.id} /><button className="btn">Withdraw</button></form></td></tr>)}</Table>}
+      </>}
       {owner && (
         <form action={addMember} className="card mt-3 flex flex-wrap items-end gap-3 p-4"><label className="text-sm">Email of existing account<input name="email" type="email" required className="input mt-1" /></label>
           <label className="text-sm">Role<select name="role" className="input mt-1">{ROLES.map((r) => <option key={r}>{r}</option>)}</select></label><SubmitButton>Add member</SubmitButton></form>
@@ -53,9 +63,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                 <form action={choosePlan}><input type="hidden" name="plan" value={p.code} /><SubmitButton variant="plain">{ctx.tenant.plan_code === p.code ? "Current plan" : "Switch to this plan"}</SubmitButton></form>
               ) : (
                 <form action={startCheckout} className="flex gap-2"><input type="hidden" name="plan" value={p.code} />
-                  <select name="cycle" aria-label={`Billing cycle for ${p.name}`} className="input"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select><SubmitButton>Subscribe</SubmitButton></form>)}
+                  <select name="cycle" aria-label={`Billing cycle for ${p.name}`} className="input"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select><input name="coupon" placeholder="Coupon" aria-label={`Coupon for ${p.name}`} className="input w-24" /><SubmitButton>Subscribe</SubmitButton></form>)}
             </div>))}</div>
-          <p className="mt-2 text-sm text-muted">Downgrades are blocked while usage exceeds the new plan. Payment is taken by the payment provider; your plan activates when it confirms the charge.</p></section>
+          <p className="mt-2 text-sm text-muted">Downgrades are blocked while usage exceeds the new plan. Payment is taken by the payment provider; your plan activates when it confirms the charge.</p>
+          <h3 className="mb-2 mt-4 font-medium">Billing history</h3><Table head={["When", "Event", "Plan", "Reference", "Note"]}>{(bill ?? []).map((e: any, i: number) => <tr key={i}><td className="td">{String(e.created_at).slice(0, 10)}</td><td className="td">{e.kind.replace(/_/g, " ")}</td><td className="td">{e.plan_code ?? ""}</td><td className="td font-mono text-xs">{e.provider_ref ?? ""}</td><td className="td">{e.note ?? ""}</td></tr>)}</Table>
+          {t?.provider_subscription_ref && t.status !== "cancelled" && <form action={cancelSubscription} className="mt-3"><SubmitButton variant="danger">Stop renewing at the end of this period</SubmitButton></form>}</section>
       )}
       <h2 className="mb-2 mt-8 font-semibold">Branches and warehouses</h2>
       <Table head={["Code", "Name", "Kind"]}>{[...(br ?? []).map((b: any) => ({ ...b, kind: "Branch" })), ...(wh ?? []).map((w: any) => ({ ...w, kind: `Warehouse @ ${w.branches?.code}` }))].map((r: any) => <tr key={r.id}><td className="td font-mono">{r.code}</td><td className="td">{r.name}</td><td className="td">{r.kind}</td></tr>)}</Table>
@@ -69,6 +81,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <form action={saveWorkspaceSettings} className="card mt-8 grid gap-4 p-6 sm:grid-cols-2"><h2 className="font-semibold sm:col-span-2">Workspace rules</h2>
           <label className="text-sm font-medium">Company name<input name="name" defaultValue={t.name} required className="input mt-1" /></label>
           <label className="text-sm font-medium">Supplier bill tolerance (%)<input name="tolerance" defaultValue={t.bill_tolerance_bp / 100} inputMode="decimal" className="input mt-1" /></label>
+          <label className="text-sm font-medium">Item cost<select name="costing" defaultValue={t.costing_method} className="input mt-1"><option value="moving_average">Average of what you paid (updates on each receipt)</option><option value="standard">Fixed cost that you set</option></select></label>
           <label className="flex items-center gap-2 text-sm font-medium sm:col-span-2"><input type="checkbox" name="credit_check" defaultChecked={t.credit_check} className="h-5 w-5" /> Enforce customer credit limits on order confirmation</label>
           <div className="sm:col-span-2"><SubmitButton>Save</SubmitButton></div></form>
       )}
@@ -151,6 +164,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               ) : <p className="mt-2 text-sm text-muted">Only the owner can edit templates.</p>}
             </div>); })}</div>
       </section>
+      {owner && t && (
+        <section className="mt-8 grid gap-4 lg:grid-cols-2" aria-label="Your data and access">
+          <div className="card space-y-2 p-5"><h2 className="font-semibold">Support access</h2><p className="text-sm text-muted">Off unless you allow it. Support then sees record counts and error logs, never your customers, prices or documents, and every look is written to your audit trail.</p>
+            {grants?.length ? <form action={revokeSupport} className="space-y-2"><p className="text-sm">Allowed until {String(grants[0]!.expires_at).slice(0, 16).replace("T", " ")} UTC: {grants[0]!.reason}</p><SubmitButton variant="danger">End support access</SubmitButton></form> : <form action={grantSupport} className="flex flex-wrap items-end gap-2"><label className="text-sm">What should they look at?<input name="reason" required minLength={5} className="input mt-1" /></label><label className="text-sm">For how long<select name="hours" className="input mt-1"><option value="4">4 hours</option><option value="24">1 day</option><option value="72">3 days</option></select></label><SubmitButton variant="plain">Allow support access</SubmitButton></form>}</div>
+          <div className="card space-y-2 p-5"><h2 className="font-semibold">Your data</h2><p className="text-sm text-muted">Download every record you have, one JSON object per line. Attached files are downloaded from their own records.</p><a className="btn" href="/app/export">Export everything</a>
+            <h3 className="pt-3 font-semibold">Close this workspace</h3>{t.closing_at ? <form action={keepWorkspace} className="space-y-2"><p className="text-sm text-danger">Closes on {String(t.closing_at).slice(0, 10)}.</p><SubmitButton>Keep the workspace</SubmitButton></form> : <form action={closeWorkspace} className="space-y-2"><p className="text-sm text-muted">It becomes read-only at once and closes in 30 days. You can change your mind until then.</p><label className="block text-sm">Type “{t.name}” to confirm<input name="confirm" required autoComplete="off" className="input mt-1" /></label><SubmitButton variant="danger">Close workspace</SubmitButton></form>}</div>
+        </section>
+      )}
       <h2 className="mb-2 mt-8 font-semibold">Audit trail (latest)</h2>
       <Table head={["When", "Action", "Record type", "Fields changed"]}>{(audit ?? []).map((a: any, i: number) => <tr key={i}><td className="td">{String(a.at).slice(0, 19).replace("T", " ")}</td><td className="td">{a.action}</td><td className="td">{a.table_name}</td><td className="td">{(a.changed_fields ?? []).join(", ") || "—"}</td></tr>)}</Table>
     </>
