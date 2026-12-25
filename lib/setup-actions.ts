@@ -1,0 +1,4 @@
+"use server";
+import { z } from "zod"; import { tenantAction, zs } from "./action";
+export const saveInstitution = tenantAction({ perm: ["workspace.manage"], schema: z.object({ name: zs.str(150), legal_name: zs.opt(200), gstin: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/, "Enter a valid 15-character GSTIN.").optional(), address: zs.opt(500), city: zs.opt(80), state: zs.opt(80) }), handler: async ({ a, tx, input, audit }) => {
+  await tx.exec(`update tenants set name=$2, legal_name=$3, gstin=$4, address=$5, city=$6, state=$7, setup = setup || '{"institution": true}'::jsonb where id=$1`, [a.workspace.id, input.name, input.legal_name ?? null, input.gstin ?? null, input.address ?? null, input.city ?? null, input.state ?? null]); await audit("workspace.updated", "tenant", a.workspace.id, { name: input.name }); return { message: "Institution details saved." }; } });
