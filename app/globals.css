@@ -1,0 +1,12 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  html { @apply bg-canvas font-sans text-base text-ink-900 antialiased; }
+  :focus-visible { outline: 3px solid theme("colors.focus"); outline-offset: 2px; }
+  a { @apply text-brand-700 underline decoration-1 underline-offset-2 hover:text-brand-800; }
+  h1, h2, h3 { text-wrap: balance; }
+  table { font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+}
+@layer components { .skip-link { @apply absolute left-2 top-2 z-50 -translate-y-16 rounded bg-brand-700 px-3 py-2 text-white focus:translate-y-0; } }

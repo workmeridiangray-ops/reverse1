@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default function NotFound() { return (<main id="main" className="mx-auto max-w-prose px-4 py-24 text-center"><p className="text-caption font-semibold uppercase text-ink-500">Error 404</p><h1 className="mt-1 text-heading font-semibold">We couldn’t find that page</h1><p className="mt-2 text-ink-500">The link may be old, or the record may belong to a different workspace.</p><p className="mt-6"><Link href="/">Home</Link> · <Link href="/app">Open your workspace</Link></p></main>); }
