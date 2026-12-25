@@ -50,34 +50,37 @@ export function canHandle(role: Role, category: MessageCategory): boolean {
 }
 
 /**
- * PLACEHOLDER phrases that suggest an emergency. Written in the regular-
- * expression subset common to JavaScript and Postgres, matched case-insensitively
- * after curly apostrophes are straightened.
+ * PLACEHOLDER phrases that suggest an emergency, with common misspellings and
+ * word endings. Written in the regular-expression subset common to JavaScript
+ * and Postgres (no \b, which means backspace in Postgres, and no lookbehind,
+ * which older Safari cannot parse).
  *
- * Word starts are anchored with `\b` here. Postgres spells the same thing `\y`
- * (in its regexes `\b` means backspace), so the migration carries each pattern
- * with `\b` swapped for `\y`; the parity test checks they agree.
- * A prefix with no closing anchor is deliberate: "suicid" must catch suicide and
- * suicidal, "breath" must catch breath, breathe and breathing (and the common
- * misspelling "can't breath"). A pattern that is a whole word ends in `\b` so that
- * "backstroke" or "benefitting" cannot trip it.
- * It is a net, not triage: false alarms only show staff a warning, never block.
+ * Each entry matches WHOLE words or phrases only: looksUrgent() puts a word
+ * boundary on both sides, so "stroke" does not match "backstroke". An ending
+ * that should count (pains, suicidal) must therefore be written out.
+ *
+ * "fitting" is the hard one: it is a seizure in "he is fitting" and harmless in
+ * "thanks for fitting in an appointment". It counts only when someone is doing
+ * it, or when it stands alone as a sentence.
  */
 export const URGENT_PATTERNS: readonly string[] = [
-  "\\bchest (pain|tightness)",
-  "\\b(can'?t|cannot|can not|unable to) breath",
-  "\\b(difficulty|trouble|struggling) (to )?breath",
-  "\\bshort(ness)? of breath",
-  "\\b(severe|heavy|uncontrolled) bleeding|\\bbleeding (heavily|badly|a lot)|\\bwon'?t stop bleeding",
-  "\\bsuicid|\\bkill (myself|me)\\b|\\bend (my life|it all)\\b|\\bself[- ]?harm|\\boverdos",
-  "\\bunconscious|\\bunresponsive|\\bpassed out\\b|\\bcollapsed\\b|\\bseizure|\\bhaving (a )?fit\\b",
-  "\\bstroke\\b|\\bface (is )?drooping|\\bslurred speech",
-  "\\banaphyla|\\bthroat (is )?(closing|swelling)|\\b(tongue|lips|face) (is |are )?swell",
-  "\\bheart attack\\b",
+  "chest ?(pains?|painful|pian|tightness|tighness|tightening)",
+  "(can[' ]?t|carn'?t|cann?ot|can not|unable to) br(ea|ee|e)th(e|es|s|ing)?",
+  "(diff?icult?y|difficulity|trouble|truble|struggling|strugling) (to )?br(ea|ee|e)th(e|es|ing)?",
+  "short(ness?)? of br(ea|ee|e)th(e|es|s|ing)?",
+  "(severe|sever|heavy|uncontrolled) bl(ee|ea|e)ding|bl(ee|ea|e)ding (heavily|heavly|badly|a ?lot)|won'?t stop bl(ee|ea|e)ding",
+  "suicid[a-z]*|sucid(e|al)|suicde|suisid(e|al)|kill (my ?self|me)|end (my life|it all)|self[- ]?harm(s|ed|ing)?|over[- ]?dos(e|es|ed|ing)",
+  "uncon(sc|c|s)i?ous|unresponsive(ness)?|pass?ed out|coll?apsed|collasped|s(ei|ie|e)[zs]ures?|having (a )?fit",
+  "(is|are|am|was|were|been|started|starting|began|keeps|keeps on|kept|still|just|found|stopped|[a-z]+'s|hes|shes|he|she|they|son|daughter|child|baby|toddler|kid|boy|girl|brother|sister|friend|patient|husband|wife|partner|mum|mom|dad|mother|father|grandma|grandad|grandmother|grandfather) fitt?ing(?! (me|us|him|her|them|you|it|that|into|well|nicely|perfectly|properly|fine|in (with|around|between|an?( [a-z]+)? (appointment|visit|slot|check-?up)))([^a-z0-9]|$))|fitt?ing (uncontrollably|on the floor|since|(for )?[a-z0-9]+ (seconds|secs|minutes|mins))",
+  "(^ ?|[a-z0-9]*[.!?,;] ?)fitt?ing(?= ?([.!?,;]|$))",
+  "strokes?(?! of (midnight|luck))|storke|(had|having) a stoke|face (is )?droo?ping|slurr?ed spe(e|a)ch",
+  "ana(ph|f)[yia]l+a[a-z]*|throat (is )?(closing|swelling|sweling)|(tongue|tounge|lips?|face) (is |are )?(swell?(s|ed|ing)?|swollen)",
+  "h(ea|a)rt ?att?acks?",
 ];
 
-const normalise = (text: string): string => text.replace(/[\u2018\u2019\u02bc]/g, "'");
-const COMPILED = URGENT_PATTERNS.map((p) => new RegExp(p, "i"));
+/** Straightens apostrophes and collapses runs of spaces and line breaks. */
+const normalise = (text: string): string => text.replace(/[\u2018\u2019\u02bc\u00b4`]/g, "'").replace(/[ \t\r\n\u00a0]+/g, " ");
+const COMPILED = URGENT_PATTERNS.map((p) => new RegExp(`(^|[^a-z0-9])(${p})($|[^a-z0-9])`, "i"));
 
 export function looksUrgent(text: string): boolean {
   const t = normalise(text);

@@ -26,6 +26,25 @@ describe("looksUrgent: a safety net, warned about but never blocking", () => {
     "I'm benefitting from the iron tablets", "Can you fit me in? Fitting in an appointment is hard", "the fitting room", "backstroke swimming lessons",
     "I passed outside", "my appointment collapsedx", "I can breathe fine now",
   ])("does not flag %j", (text) => expect(looksUrgent(text)).toBe(false));
+  it.each([
+    "Am I benefitting from the tablets?", "I hurt my shoulder doing backstroke", "breaststroke lessons", "Thanks for fitting in an appointment", "Thank you for fitting me in",
+    "Is fitting in an appointment on Friday possible?", "When is my brace fitting?", "Can I book a hearing aid fitting", "The new brace is fitting well", "my outfitting business",
+    "Please send my life insurance form", "I want to spend my life travelling", "Is there a skill meeting on Monday?", "I unconsciously grind my teeth", "the surface swelling on the table",
+    "the stroke of midnight is when my meds are due",
+  ])("whole words only: does not flag %j", (text) => expect(looksUrgent(text)).toBe(false));
+  it.each([
+    "I can't breath", "I cant breath", "I cant breathe", "I can\u2019t breath", "I can`t breathe", "cannot breath", "canot breathe", "unable to breath", "can't breeth",
+    "dificulty breathing", "strugling to breath", "shortnes of breath", "short of breathe", "chestpain", "chest pian", "chest tighness", "sever bleeding", "bleeding alot", "wont stop bleading",
+    "feeling sucidal", "thinking about suicde", "kill my self", "took an over dose", "he is unconcious", "she is unconsious", "he colapsed", "had a siezure", "having a seisure",
+    "having a stoke", "slured speech", "anaphalaxis", "my tounge is swelling", "hart attack", "heart atack",
+  ])("flags the misspelling %j", (text) => expect(looksUrgent(text)).toBe(true));
+  it.each([
+    "chest pains since noon", "I feel suicidal", "she overdosed", "he has been self-harming", "two seizures today", "mini-stroke last night", "my face is swollen", "an anaphylactic reaction",
+    "bad chest\npain", "chest  pain", "(chest pain)", "chest pain!!", "stroke?",
+  ])("still flags other endings, spacing and punctuation: %j", (text) => expect(looksUrgent(text)).toBe(true));
+  it.each([
+    "he is fitting", "he's fitting", "My son is fitting on the floor", "she is fitting in the kitchen", "she has been fitting for 5 minutes", "my daughter started fitting", "baby fitting please help", "my brother fitting on the bus", "found fitting in bed", "fitting for 3 minutes", "Fitting!", "Help. Fitting. Hurry",
+  ])("still flags a seizure written as fitting: %j", (text) => expect(looksUrgent(text)).toBe(true));
   it("is a net, not triage: it can miss unusual wording (documented limitation)", () => {
     expect(looksUrgent("my chest feels like an elephant is sitting on it")).toBe(false);
   });
