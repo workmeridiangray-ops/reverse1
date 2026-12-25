@@ -1,0 +1,30 @@
+import type { Tx } from "./db"; import { UserError } from "./errors";
+import { computeResult, cgpa, creditsEarned, gpa, type ComponentDef, type CreditResult, type GradeBand, type MarkEntry, type RegulationRules } from "./rules/grades";
+export const rulesOf = (r: Record<string, any>): RegulationRules => ({ grade_scale: r.grade_scale as GradeBand[], pass_total_pct: Number(r.pass_total_pct), pass_external_pct: Number(r.pass_external_pct), gpa_decimals: Number(r.gpa_decimals), repeat_policy: r.repeat_policy, attendance_min_pct: Number(r.attendance_min_pct), min_credits_per_term: Number(r.min_credits_per_term), max_credits_per_term: Number(r.max_credits_per_term) });
+export const components = (tx: Tx, sectionId: string) => tx.q<ComponentDef & { name: string }>("select id, name, kind, weight_pct::float as weight_pct, max_marks::float as max_marks from assessment_components where section_id=$1 order by kind, name", [sectionId]);
+export async function ensurePipeline(tx: Tx, tenantId: string, sectionId: string) {
+  const ex = await tx.maybe<{ status: string }>("select status from section_assessments where section_id=$1", [sectionId]); if (ex) return ex.status;
+  const reg = (await tx.maybe<{ id: string }>("select b.regulation_id as id from registrations r join enrolments e on e.student_id=r.student_id and e.status in ('active','graduated') join batches b on b.id=e.batch_id where r.section_id=$1 and r.status='enrolled' limit 1", [sectionId])) ?? (await tx.maybe<{ id: string }>("select id from regulations where status='active' order by effective_from desc limit 1"));
+  if (!reg) throw new UserError("No regulation is active. Activate a regulation version before entering marks."); await tx.exec("insert into section_assessments(tenant_id, section_id, regulation_id) values ($1,$2,$3)", [tenantId, sectionId, reg.id]); return "marks_entry";
+}
+/** Compute (and, when publishing, finalise) results for every enrolled student, each under their own cohort's regulation. */
+export async function computeSection(tx: Tx, tenantId: string, sectionId: string, publish: boolean) {
+  const comps = await components(tx, sectionId); const sec = await tx.one<{ term_id: string; course_id: string; credits: number }>("select o.term_id, o.course_id, c.credits from sections s join offerings o on o.id=s.offering_id join courses c on c.id=o.course_id where s.id=$1", [sectionId]);
+  const studs = await tx.q<{ reg_id: string; student_id: string; regulation_id: string }>("select r.id as reg_id, r.student_id, b.regulation_id from registrations r join enrolments e on e.student_id=r.student_id and e.status in ('active','graduated','deferred') join batches b on b.id=e.batch_id where r.section_id=$1 and r.status='enrolled'", [sectionId]);
+  const regs = new Map<string, RegulationRules>(); for (const r of await tx.q<Record<string, any>>("select * from regulations where id = any($1)", [[...new Set(studs.map((s) => s.regulation_id))]])) regs.set(r.id, rulesOf(r));
+  for (const st of studs) {
+    const marks = await tx.q<MarkEntry>("select component_id, state, marks::float as marks, moderated_marks::float as moderated_marks from marks where student_id=$1 and component_id = any($2)", [st.student_id, comps.map((c) => c.id)]); const res = computeResult(comps, marks, regs.get(st.regulation_id)!);
+    const prev = await tx.maybe<{ id: string }>("select id from results where student_id=$1 and section_id=$2 for update", [st.student_id, sectionId]);
+    if (prev) await tx.exec("update results set total_pct=$2, grade=$3, grade_points=$4, outcome=$5, regulation_id=$6, credits=$7, state=$8, published_at=case when $8='published' then coalesce(published_at, now()) else null end where id=$1", [prev.id, res.total_pct, res.grade, res.grade_points, res.outcome, st.regulation_id, sec.credits, publish ? "published" : "computed"]);
+    else await tx.exec("insert into results(tenant_id, student_id, section_id, registration_id, term_id, course_id, regulation_id, credits, total_pct, grade, grade_points, outcome, state, published_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, case when $14 then now() else null end)", [tenantId, st.student_id, sectionId, st.reg_id, sec.term_id, sec.course_id, st.regulation_id, sec.credits, res.total_pct, res.grade, res.grade_points, res.outcome, publish ? "published" : "computed", publish]);
+  }
+  return studs.length;
+}
+export interface TranscriptRow { term: string; term_order: number; code: string; title: string; credits: number; grade: string | null; points: number | null; outcome: string; regulation: string }
+/** Published results only. Withheld/incomplete/absent are shown with their status and are never counted as failures or zeros. */
+export async function transcriptData(tx: Tx, studentId: string) {
+  const rows = await tx.q<TranscriptRow & { course_id: string; regulation_id: string }>("select t.name as term, extract(epoch from t.starts_on)::int as term_order, c.code, c.title, r.credits, r.grade, r.grade_points::float as points, r.outcome, rg.code || ' v' || rg.version as regulation, r.course_id, r.regulation_id from results r join terms t on t.id=r.term_id join courses c on c.id=r.course_id join regulations rg on rg.id=r.regulation_id where r.student_id=$1 and r.state='published' order by t.starts_on, c.code", [studentId]);
+  const regRows = rows.length ? await tx.q<Record<string, any>>("select * from regulations where id = any($1)", [[...new Set(rows.map((r) => r.regulation_id))]]) : []; const rule = regRows[0] ? rulesOf(regRows[0]) : { gpa_decimals: 2, repeat_policy: "latest" as const };
+  const cr: CreditResult[] = rows.map((r) => ({ course_id: r.course_id, credits: r.credits, grade_points: r.points, outcome: r.outcome as never, term_order: r.term_order }));
+  return { rows, terms: [...new Set(rows.map((r) => r.term))].map((t) => ({ term: t, gpa: gpa(cr.filter((_, i) => rows[i]!.term === t), rule.gpa_decimals) })), cgpa: cgpa(cr, rule), credits: creditsEarned(cr, rule.repeat_policy), regulations: regRows.map((r) => `${r.code} v${r.version}`) };
+}
