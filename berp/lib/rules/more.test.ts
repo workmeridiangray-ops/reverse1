@@ -3,6 +3,7 @@ import { checkFile } from "./files";
 import { parseOpening } from "./opening";
 import { parseQty } from "./units";
 import { safeNext } from "./nav";
+import { friendly } from "./errors";
 
 describe("quantities with units", () => {
   test("converts exactly", () => {
@@ -29,4 +30,11 @@ test("opening balance files", () => {
 test("sign-in return address stays on this site", () => {
   expect(safeNext("/app/sales?x=1")).toBe("/app/sales?x=1");
   for (const s of ["//evil.com", "/\\evil.com", "https://evil.com", "", "app", "/\t/evil.com"]) expect(safeNext(s), s).toBe("/app");
+});
+test("database errors become readable; our own messages pass through", () => {
+  expect(friendly('duplicate key value violates unique constraint "items_tenant_id_sku_key"')).toBe("This already exists: use a different sku.");
+  expect(friendly('duplicate key value violates unique constraint "shifts_employee_id_day_starts_key"')).toMatch(/already has a shift/);
+  expect(friendly('new row for relation "items" violates check constraint "items_sku_check"')).toBe("Check the sku: what you entered is not allowed there.");
+  expect(friendly('new row violates row-level security policy for table "customers"')).toMatch(/role/);
+  expect(friendly('invalid input syntax for type uuid: ""')).not.toMatch(/uuid/); for (const m of ["not enough stock", "over-receipt: 9 exceeds the 2 still expected"]) expect(friendly(m)).toBe(m);
 });

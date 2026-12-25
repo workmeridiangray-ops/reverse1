@@ -55,6 +55,8 @@ describe("projects and people", () => {
       await c.q("select public.mark_attendance($1)", [JSON.stringify([{ code: "t9", day: new Date().toISOString().slice(0, 10), status: "present", hours: "8" }])]);
       expect(await c.err("select public.mark_attendance($1)", [JSON.stringify([{ code: "T9", day: "2001-01-01", status: "present" }])])).toMatch(/not employed/);
       await c.q("select public.add_shift($1,current_date,'09:00','17:00')", [e]);
+      expect(await c.err("select public.add_shift($1,current_date,'16:00','20:00')", [e])).toMatch(/overlaps/);
+
       await who(c, "salesA"); expect((await c.q("select 1 from public.attendance")).length).toBe(1);
       await who(c, "whA"); expect(await c.q("select 1 from public.attendance")).toHaveLength(0);
       await who(c, "ownerA"); await c.q("select public.offboard_employee($1,current_date)", [e]);

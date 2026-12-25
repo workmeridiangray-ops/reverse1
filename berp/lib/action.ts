@@ -2,6 +2,7 @@ import "server-only";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { friendly } from "@/lib/rules/errors";
 
 /** Runs a mutation; on success redirects to `to` with ?ok=, on failure back to `back` with ?error=. */
 export async function act(back: string, to: string, ok: string, fn: (sb: Awaited<ReturnType<typeof createClient>>) => Promise<string | void>): Promise<never> {
@@ -22,7 +23,7 @@ export async function act(back: string, to: string, ok: string, fn: (sb: Awaited
 
 /** Throws a readable Error when a Supabase call failed. */
 export function must<T>(r: { data: T; error: { message: string } | null }): T {
-  if (r.error) throw new Error(r.error.message);
+  if (r.error) throw new Error(friendly(r.error.message));
   return r.data;
 }
 

@@ -9,7 +9,7 @@ DIR=$(mktemp -d); PGPORT=54330; API=54321; WEB=3200
 JWT_SECRET="e2e-only-secret-not-for-production-0123456789abcdef" # fixed so NEXT_PUBLIC keys baked into a build stay valid
 if [ "$(id -u)" = 0 ]; then chown postgres "$DIR"; RUN="runuser -u postgres --"; else RUN=""; fi
 PIDS=()
-cleanup() { pkill -f ".next/standalone/server.js" 2>/dev/null; pkill -f "next-server" 2>/dev/null; for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done; $RUN "$PGBIN/pg_ctl" -D "$DIR/data" stop -m immediate >/dev/null 2>&1 || true; rm -rf "$DIR"; }
+cleanup() { set +e; pkill -f ".next/standalone/server.js" 2>/dev/null; pkill -f "next-server" 2>/dev/null; for p in "${PIDS[@]:-}"; do kill "$p" 2>/dev/null || true; done; $RUN "$PGBIN/pg_ctl" -D "$DIR/data" stop -m immediate >/dev/null 2>&1 || true; rm -rf "$DIR"; }
 trap cleanup EXIT
 $RUN "$PGBIN/initdb" -D "$DIR/data" -U postgres --auth=trust >/dev/null
 $RUN "$PGBIN/pg_ctl" -D "$DIR/data" -o "-p $PGPORT -k $DIR -c listen_addresses=127.0.0.1 -c fsync=off" -l "$DIR/log" -w start >/dev/null
@@ -30,4 +30,9 @@ mkdir -p .next/standalone/.next && cp -r .next/static .next/standalone/.next/ &&
 PORT=$WEB HOSTNAME=127.0.0.1 node .next/standalone/server.js >"$DIR/web.log" 2>&1 &
 PIDS+=($!)
 sleep 3
-E2E_BASE="http://127.0.0.1:$WEB" E2E_API="http://127.0.0.1:$API" E2E_ANON="$NEXT_PUBLIC_SUPABASE_ANON_KEY" E2E_OUT="${E2E_OUT:-$DIR}" node scripts/e2e/journey.mjs || { echo "--- web log"; tail -30 "$DIR/web.log"; exit 1; }
+export E2E_BASE="http://127.0.0.1:$WEB" E2E_API="http://127.0.0.1:$API" E2E_ANON="$NEXT_PUBLIC_SUPABASE_ANON_KEY" E2E_OUT="${E2E_OUT:-$DIR}"; mkdir -p "$E2E_OUT"
+# The two journeys use separate companies, so they run side by side.
+J=0; node scripts/e2e/journey.mjs >"$E2E_OUT/journey.log" 2>&1 & A=$!
+node scripts/e2e/journey-more.mjs >"$E2E_OUT/more.log" 2>&1 & B=$!
+wait $A || J=1; wait $B || J=1
+cat "$E2E_OUT/journey.log" "$E2E_OUT/more.log"; [ "$J" = 0 ] || { echo "--- web log"; tail -30 "$DIR/web.log"; exit 1; }

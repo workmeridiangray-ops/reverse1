@@ -10,7 +10,7 @@ const problems = [];
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
 const page = await ctx.newPage(); page.setDefaultTimeout(10000);
-page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
+page.on("pageerror", (e) => problems.push(`pageerror after step ${step} on ${page.url()}: ${e.message.slice(0, 160)}`));
 page.on("console", (m) => { if (m.type() === "error" && !/favicon|Failed to load resource/.test(m.text())) problems.push("console: " + m.text()); });
 page.on("response", (r) => { if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url()}`); });
 
@@ -111,7 +111,7 @@ const person = async (name, mail) => { const c = await browser.newContext({ view
 const samMail = `sam${stamp}@example.test`, miaMail = `mia${stamp}@example.test`;
 const sam = await person("Sam Sales", samMail), mia = await person("Mia Manager", miaMail);
 await go("/app/settings");
-for (const [mail, role] of [[samMail, "sales"], [miaMail, "manager"]]) { await page.locator("input[name=email]").first().fill(mail); await page.locator("select[name=role]").first().selectOption(role); await submit("Add member"); await see("Member added"); }
+for (const [mail, role] of [[samMail, "sales"], [miaMail, "manager"]]) { const add = page.locator("form", { has: page.getByRole("button", { name: "Add member" }) }); await add.locator("input[name=email]").fill(mail); await add.locator("select[name=role]").selectOption(role); await submit("Add member"); await see("Member added"); }
 ok("owner added a salesperson and a manager");
 const join = async (p) => { await p.goto(BASE + "/workspaces"); await p.locator("li", { hasText: "Acme Traders" }).getByRole("button", { name: "Open" }).click(); await p.waitForURL("**/app**"); await p.waitForLoadState("networkidle"); };
 await join(sam); await join(mia);
