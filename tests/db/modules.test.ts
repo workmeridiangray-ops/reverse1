@@ -61,3 +61,22 @@ describe("import/export helpers", () => {
     await expect(assertPublicUrl("https://10.0.0.5/h")).rejects.toThrow();
   });
 });
+
+describe("workspace lifecycle tables", () => {
+  it("saved_views, recent_items and deletion_jobs have forced RLS", async () => {
+    const r = await asSystem((tx) => tx.q<{ relname: string; f: boolean }>("select relname, relforcerowsecurity f from pg_class where relname in ('saved_views','recent_items','deletion_jobs')"));
+    expect(r.length).toBe(3); expect(r.every((x) => x.f)).toBe(true);
+  });
+  it("a tenant cannot see deletion jobs (platform-only)", async () => {
+    await asSystem((tx) => tx.exec("insert into deletion_jobs(tenant_id, slug) values ($1,'x')", [A]));
+    await expect(run({ tenantId: A }, (tx) => tx.q("select * from deletion_jobs"))).resolves.toEqual([]);
+  });
+  it("brand colour column only accepts #RRGGBB", async () => {
+    await expect(asSystem((tx) => tx.exec("update tenants set brand_color='red; }' where id=$1", [A]))).rejects.toMatchObject({ code: "23514" });
+    await expect(asSystem((tx) => tx.exec("update tenants set brand_color='#1F4E3D' where id=$1", [A]))).resolves.toBeDefined();
+  });
+  it("recent_items only accepts in-app links", async () => {
+    const u = await asSystem(async (tx) => (await tx.one<{ id: string }>("insert into users(email, full_name, password_hash) values ($1,'R','x') returning id", [`rec-${U}@x.test`])).id);
+    await expect(run({ tenantId: A }, (tx) => tx.exec("insert into recent_items(tenant_id, user_id, href, label) values ($1,$2,'https://evil.example','x')", [A, u]))).rejects.toMatchObject({ code: "23514" });
+  });
+});

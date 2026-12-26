@@ -49,3 +49,9 @@ export const grantStaffRole = platformAction({ roles: ["owner"], schema: z.objec
   if (!u.email_verified_at) throw new UserError("That account has not verified its email yet.", { email: "Email not verified." });
   if (!u.totp_enabled) throw new UserError("Platform staff must turn on two-factor sign-in first (Account → Security), then you can grant the role.", { email: "Two-factor not enabled." });
   await tx.exec("update users set platform_role=$2 where id=$1", [u.id, input.role]); await platformAudit(tx, { userId: a.user.id, name: a.user.fullName }, "staff.role_granted", { entity: "user", entityId: u.id, detail: { role: input.role } }); return { message: `${input.email} is now platform ${input.role}.` }; } });
+/** Reopens a closed workspace inside its retention window. The subscription was cancelled at closure, so the workspace opens read-only until the owner subscribes again. */
+export const reopenWorkspace = platformAction({ roles: ["owner", "support"], schema: z.object({ id: zs.uuid, reason: zs.reason }), handler: async ({ a, tx, input }) => {
+  const t = await tx.maybe<{ status: string; purge_after: Date | null }>("select status, purge_after from tenants where id=$1", [input.id]); if (!t || t.status !== "closed") throw new UserError("Only a closed workspace can be reopened.");
+  if (await tx.maybe("select 1 from deletion_jobs where tenant_id=$1", [input.id])) throw new UserError("Deletion has already started for this workspace.");
+  await tx.exec("update tenants set status='trial', closed_at=null, closure_reason=null, closed_by=null, purge_after=null where id=$1", [input.id]);
+  await platformAudit(tx, { userId: a.user.id, name: a.user.fullName }, "tenant.reopened", { tenantId: input.id, entity: "tenant", entityId: input.id, reason: input.reason }); return { message: "Workspace reopened (read-only until the owner restarts the subscription)." }; } });

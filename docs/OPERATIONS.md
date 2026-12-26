@@ -17,7 +17,15 @@ Schedule `backup.sh` at least daily, copy off-host, and keep managed-Postgres PI
 Recovery objectives are **yours to set**; with daily dumps RPO ≤ 24 h, plus PITR if enabled.
 
 ## Retention and closure
-Audit logs, the fee ledger and result history are append-only (database triggers) and are never deleted by the application. A workspace closure export and deletion workflow is **not built**: until it is, export per-table with `pg_dump --where`-style queries filtered on `tenant_id` and agree deletion dates contractually.
+Audit logs, the fee ledger and result history are append-only (database triggers) and are never deleted by the application. Closing a workspace (Settings → Close workspace, owner only) ends access and starts a **30-day retention window**; platform support can reopen it (Admin → Closures). After the window an operator permanently deletes it:
+
+```bash
+scripts/backup.sh                    # always take a backup first
+MIGRATE_DATABASE_URL=… UPLOAD_DIR=… npx tsx scripts/purge-tenant.ts <slug>
+npx tsx scripts/purge-tenant.ts --retry-failed   # retry file removal for failed jobs
+```
+
+The script runs as the schema owner (it must bypass the append-only triggers), refuses unless the workspace is closed and past its window, deletes every tenant row and the upload folder, and records each attempt in `deletion_jobs` (visible, with failures, at Admin → Closures). Global user accounts are not deleted. The tenant export is NDJSON without secrets and without file contents; copy `UPLOAD_DIR/<tenant id>` separately if the institution needs its files.
 
 ## Incident ownership (suggested)
 | Event | Owner | First action |

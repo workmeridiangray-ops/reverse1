@@ -1,0 +1,7 @@
+alter table tenants add column if not exists closure_reason text, add column if not exists purge_after timestamptz, add column if not exists closed_by uuid references users(id);
+-- Platform-only queue of physical-deletion attempts. No FK to tenants: the row must outlive the tenant it describes.
+create table if not exists deletion_jobs (id uuid primary key default gen_random_uuid(), tenant_id uuid not null, slug text not null, status text not null default 'pending' check (status in ('pending','running','failed','done')),
+  attempts int not null default 0, last_error text, rows_deleted bigint not null default 0, files_deleted int not null default 0, created_at timestamptz not null default now(), finished_at timestamptz);
+create table if not exists saved_views (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references tenants(id), user_id uuid not null references users(id), page text not null, name text not null check (length(name) between 1 and 60),
+  query text not null check (length(query) <= 500), created_at timestamptz not null default now(), unique (id, tenant_id), unique (tenant_id, user_id, page, name));
+create table if not exists recent_items (tenant_id uuid not null references tenants(id), user_id uuid not null references users(id), href text not null check (href like '/app/%'), label text not null, at timestamptz not null default now(), primary key (tenant_id, user_id, href));
