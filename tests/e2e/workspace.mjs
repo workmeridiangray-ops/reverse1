@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execSync } from "node:child_process"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 import { done, launch, owner, step } from "./helpers.mjs";
 const db = owner(); await db.connect(); await db.query("delete from rate_limits"); const { browser, ctx } = await launch(); const PW = "Demo-Pass-123", D = `ws${Date.now()}`, D2 = `${D}b`; const errors = [];
 const env = { ...process.env, APP_ENV: "staging", DATABASE_URL: process.env.DATABASE_URL };
@@ -53,7 +53,7 @@ await step("closure needs the exact name, the export and a reason; then access e
   await own2.goto("/app/settings"); await own2.fill("#confirm_name", "Demo University"); await own2.fill("#reason", "Closing for the test"); await own2.check('input[name=exported]'); await closeWs(own2);
   await own2.waitForURL(/workspaces/, { timeout: 9000 }); const t = (await db.query("select status, purge_after from tenants where id=$1", [T2])).rows[0]; if (t.status !== "closed" || !t.purge_after) throw new Error(JSON.stringify(t)); await own2.goto("/app"); if (/\/app$/.test(own2.url())) throw new Error("still has access"); });
 await step("purge refuses inside the retention window, then deletes everything after it and records the job", async () => {
-  const run = (a) => { try { execSync(`npx tsx scripts/purge-tenant.ts ${a}`, { env: { ...process.env, UPLOAD_DIR: "/tmp/claude-0/purge-uploads" }, stdio: "pipe" }); return 0; } catch (e) { return e.status ?? 1; } };
+  const run = (a) => { try { execSync(`npx tsx scripts/purge-tenant.ts ${a}`, { env: { ...process.env, UPLOAD_DIR: mkdtempSync(join(tmpdir(), "erp-purge-")) }, stdio: "pipe" }); return 0; } catch (e) { return e.status ?? 1; } };
   if (run(D2) === 0) throw new Error("purged inside window"); if (!(await db.query("select 1 from tenants where id=$1", [T2])).rowCount) throw new Error("tenant vanished");
   await db.query("update tenants set purge_after = now() - interval '1 day' where id=$1", [T2]); if (run(D2) !== 0) throw new Error("purge failed");
   const left = (await db.query("select (select count(*) from tenants where id=$1) t, (select count(*) from memberships where tenant_id=$1) m, (select count(*) from audit_log where tenant_id=$1) a, (select count(*) from roles where tenant_id=$1) r", [T2])).rows[0]; if (Object.values(left).some((v) => Number(v) !== 0)) throw new Error(JSON.stringify(left));

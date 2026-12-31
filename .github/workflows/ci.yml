@@ -28,4 +28,4 @@ jobs:
         run: |
           APP_ENV=staging PORT=3100 JOBS_SECRET=dev-jobs-secret npx next start -p 3100 &
           sleep 8
-          node tests/e2e/auth.mjs && node tests/e2e/core.mjs && node tests/e2e/platform.mjs
+          for s in auth core platform modules workspace a11y; do echo "== $s"; node "tests/e2e/$s.mjs"; done
