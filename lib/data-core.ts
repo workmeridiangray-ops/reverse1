@@ -12,7 +12,10 @@ export type ImportKind = keyof typeof KINDS;
 export const API_SCOPES = ["students:read", "courses:read", "results:read"] as const;
 export const hashKey = (k: string) => createHash("sha256").update(k).digest("hex");
 export const WEBHOOK_EVENTS = ["student.enrolled", "registration.created", "results.published", "fee.payment_received"] as const;
-function privateIp(ip: string): boolean { if (isIP(ip) === 6) return /^(::1|fc|fd|fe80)/i.test(ip) || ip === "::"; const [a, b] = ip.split(".").map(Number) as [number, number]; return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127); }
+export function privateIp(ip: string): boolean {
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip); if (hex) { const n = parseInt(hex[1]!, 16) * 65536 + parseInt(hex[2]!, 16); return privateIp([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".")); }
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip); if (mapped) return privateIp(mapped[1]!); // IPv4 written as IPv6
+  if (isIP(ip) === 6) return /^(::1|fc|fd|fe80)/i.test(ip) || ip === "::"; const [a, b] = ip.split(".").map(Number) as [number, number]; return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127); }
 export async function assertPublicUrl(url: string) { let u: URL; try { u = new URL(url); } catch { throw new UserError("Enter a valid URL.", { url: "Invalid URL." }); }
   if (u.protocol !== "https:" && process.env.NODE_ENV === "production") throw new UserError("Webhook URLs must use https.", { url: "Use https." }); if (!/^https?:$/.test(u.protocol)) throw new UserError("Only http(s) URLs are allowed.", { url: "Use https." });
   if (process.env.NODE_ENV === "production" || process.env.WEBHOOK_BLOCK_PRIVATE === "1") { const ips = isIP(u.hostname) ? [u.hostname] : (await lookup(u.hostname, { all: true }).catch(() => [])).map((x) => x.address); if (!ips.length || ips.some(privateIp)) throw new UserError("That address is not reachable from the public internet.", { url: "Private or unresolvable address." }); } }

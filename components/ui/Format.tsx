@@ -1,6 +1,6 @@
-import { formatMoney } from "@/lib/rules/money";
+import { formatMoney } from "@/lib/rules/money"; import { TZ } from "@/lib/rules/time";
 export function Money({ minor, className = "" }: { minor: number; className?: string }) { return <span className={`tabular-nums ${minor < 0 ? "text-danger-fg" : ""} ${className}`}>{formatMoney(minor)}</span>; }
-const TZ = "Asia/Kolkata";
+
 export function DateText({ at }: { at: Date | string | null | undefined }) {
   if (!at) return <span className="text-ink-500">—</span>;
   const dateOnly = typeof at === "string" && at.length === 10; const d = typeof at === "string" ? new Date(dateOnly ? at + "T00:00:00Z" : at) : at;

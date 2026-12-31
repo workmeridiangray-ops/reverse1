@@ -31,7 +31,7 @@ Demo logins (password `Demo-Pass-123`): `owner@`, `registrar@`, `admissions@`, `
 ## Tests
 ```bash
 npm run typecheck
-npm test                    # 68 unit + 37 database tests (isolation, concurrency, billing lifecycle, room-booking exclusion, new-table RLS, CSV/URL guards, tenant brand colour, dark-palette contrast)
+npm test                    # 71 unit + 143 database tests. tests/db/rules-*.test.ts run the real server actions against PostgreSQL (106 tests; only the signed-in user is faked)
 # Browser journeys need the app running with APP_ENV=staging (see scripts/dev-server.sh):
 npm run build && scripts/dev-server.sh &
 node tests/e2e/auth.mjs     # sign-up → verify → sign-in → reset → sign-out           (15 steps)

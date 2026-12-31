@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getAuth, type TenantAuth, type Auth } from "./auth/session";
 import { audit as writeAudit } from "./audit";
 import { run, Tx } from "./db";
-import { ConflictError, ForbiddenError, friendly, UserError } from "./errors";
+import { ConflictError, ForbiddenError, friendly, RecordedRefusal, UserError } from "./errors";
 import type { Perm } from "./perm";
 import type { FormState } from "./form-state";
 export type { FormState } from "./form-state";
@@ -31,11 +31,12 @@ export function tenantAction<S extends z.ZodTypeAny>(opts: { perm?: Perm[]; sche
       const parsed = opts.schema.safeParse(formObject(fd));
       if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: zodFields(parsed.error), nonce: Date.now() };
       const idem = fd.get("_idem");
-      const res = await run({ userId: t.user.id, tenantId: t.workspace.id }, async (tx) => {
+      const ctx = { userId: t.user.id, tenantId: t.workspace.id };
+      const res = await run(ctx, async (tx) => {
         if (typeof idem === "string" && idem) { if ((await tx.exec(`insert into idempotency_keys(key, scope) values ($1,'action') on conflict do nothing`, [`${t.workspace.id}:${idem}`])) === 0) return { duplicate: true } as const; }
         const out = await opts.handler({ a: t, tx, input: parsed.data, fd, audit: (action, entity, id, detail, reason) => writeAudit(tx, t.workspace.id, { userId: t.user.id, name: t.user.fullName }, action, entity, id, detail, reason) });
         return { duplicate: false, out } as const;
-      });
+      }).catch(async (e: unknown) => { if (e instanceof RecordedRefusal) await run(ctx, e.record); throw e; });
       if (res.duplicate) return { ok: true, message: "This was already submitted; no duplicate was created.", nonce: Date.now() };
       target = res.out?.redirect;
       if (!target) { revalidatePath("/app", "layout"); return { ok: true, message: res.out?.message ?? "Saved.", nonce: Date.now() }; }

@@ -1,12 +1,13 @@
 "use server";
 import { randomBytes } from "node:crypto"; import { API_SCOPES, KINDS, WEBHOOK_EVENTS, assertPublicUrl, hashKey, parseCsv } from "./data-core";
 import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { assertWithin } from "./tenants"; import { enqueue } from "./jobs";
+const realDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(+new Date(s)) && new Date(s).toISOString().slice(0, 10) === s;
 type Row = { n: number; v: Record<string, string>; error: string | null };
 async function validate(tx: import("./db").Tx, kind: keyof typeof KINDS, data: Row[]) {
   const seen = new Set<string>();
   for (const r of data) { const v = r.v; const need = (k: string) => { if (!v[k]?.trim()) r.error ??= `${k} is required.`; };
     if (kind === "students") { ["student_no", "full_name", "programme_code", "batch_name"].forEach(need); if (!r.error) { if (seen.has(v.student_no!.toUpperCase())) r.error = "Duplicate student_no in this file."; seen.add(v.student_no!.toUpperCase()); }
-      if (!r.error && v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) r.error = "Invalid email."; if (!r.error && v.dob && !/^\d{4}-\d{2}-\d{2}$/.test(v.dob)) r.error = "dob must be YYYY-MM-DD.";
+      if (!r.error && v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) r.error = "Invalid email."; if (!r.error && v.dob && !realDate(v.dob)) r.error = "dob must be YYYY-MM-DD and a real date.";
       if (!r.error) { if (await tx.maybe("select 1 from students where upper(student_no)=upper($1)", [v.student_no])) r.error = "A student with this number already exists."; else if (!(await tx.maybe("select 1 from batches b join programmes p on p.id=b.programme_id where p.code=$1 and b.name=$2", [v.programme_code, v.batch_name]))) r.error = "Unknown programme_code / batch_name combination."; } }
     if (kind === "courses") { ["code", "title", "department_code", "credits"].forEach(need); if (!r.error) { if (seen.has(v.code!.toUpperCase())) r.error = "Duplicate code in this file."; seen.add(v.code!.toUpperCase()); }
       if (!r.error && !(Number.isInteger(Number(v.credits)) && Number(v.credits) >= 0 && Number(v.credits) <= 12)) r.error = "credits must be a whole number 0–12."; if (!r.error && v.kind && !["theory", "lab", "project", "elective"].includes(v.kind)) r.error = "kind must be theory, lab, project or elective.";

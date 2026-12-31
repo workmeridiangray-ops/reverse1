@@ -1,5 +1,5 @@
 "use server";
-import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { academicStanding, graduationBlockers } from "./standing"; import { notifyUser } from "./notify";
+import { z } from "zod"; import { tenantAction, zs } from "./action"; import { RecordedRefusal, UserError } from "./errors"; import { academicStanding, graduationBlockers } from "./standing"; import { notifyUser } from "./notify";
 export const decideProgression = tenantAction({ perm: ["progression.decide"], schema: z.object({ student_id: zs.uuid, term_id: zs.uuid, decision: z.enum(["promote", "hold", "repeat_term", "detain"]), reason: zs.opt(500) }), handler: async ({ a, tx, input, audit }) => {
   const st = await academicStanding(tx, input.student_id);
   if (input.decision === "promote" && st.pending.length) throw new UserError(`Cannot promote: results are incomplete or withheld for ${st.pending.join(", ")}.`, { decision: "Pending results." });
@@ -8,6 +8,8 @@ export const decideProgression = tenantAction({ perm: ["progression.decide"], sc
   await tx.exec("insert into progression_decisions(tenant_id, student_id, term_id, decision, reason, decided_by) values ($1,$2,$3,$4,$5,$6) on conflict (student_id, term_id) do update set decision=excluded.decision, reason=excluded.reason, decided_by=excluded.decided_by, created_at=now()", [a.workspace.id, input.student_id, input.term_id, input.decision, input.reason ?? null, a.user.id]);
   const u = await tx.maybe<{ user_id: string }>("select user_id from memberships where student_id=$1 and status='active'", [input.student_id]); if (u) await notifyUser(tx, a.workspace.id, u.user_id, `Progression decision: ${input.decision.replace("_", " ")}`, input.reason, "/app/portal");
   await audit("progression.decided", "student", input.student_id, { term: input.term_id, decision: input.decision }, input.reason); return { message: "Decision recorded." }; } });
+/** Refuse, and leave the review marked blocked with the reasons so the registrar can see what to clear. */
+const blocked = (id: string, verb: string, blockers: string[]) => new RecordedRefusal(`Cannot ${verb}: ${blockers.join(" ")}`, (tx) => tx.exec("update graduations set status='blocked', blockers=$2 where id=$1 and status<>'awarded'", [id, JSON.stringify(blockers)]));
 /** Step 1 — registrar opens a review; the system records facts and blockers. */
 export const openGraduationReview = tenantAction({ perm: ["progression.decide"], schema: z.object({ student_id: zs.uuid }), handler: async ({ a, tx, input, audit }) => {
   const en = await tx.maybe<{ id: string }>("select id from enrolments where student_id=$1 and status='active' order by starts_on desc limit 1", [input.student_id]); if (!en) throw new UserError("This student has no active enrolment.");
@@ -18,11 +20,13 @@ export const openGraduationReview = tenantAction({ perm: ["progression.decide"],
 export const approveGraduation = tenantAction({ perm: ["results.approve"], schema: z.object({ id: zs.uuid }), handler: async ({ a, tx, input, audit }) => {
   const g = await tx.maybe<{ student_id: string; enrolment_id: string; status: string; opened_by: string | null }>("select g.student_id, g.enrolment_id, g.status, (select actor_id from audit_log where entity_id=g.student_id::text and action='graduation.review_opened' order by at desc limit 1)::text as opened_by from graduations g where g.id=$1 for update", [input.id]); if (!g) throw new UserError("Review not found.");
   if (g.opened_by === a.user.id) throw new UserError("A different person must approve a graduation review you opened.");
-  if (g.status === "awarded") throw new UserError("Already awarded."); const f = await graduationBlockers(tx, g.student_id, g.enrolment_id); if (f.blockers.length) { await tx.exec("update graduations set status='blocked', blockers=$2 where id=$1", [input.id, JSON.stringify(f.blockers)]); throw new UserError(`Cannot approve: ${f.blockers.join(" ")}`); }
+  if (g.status === "awarded") throw new UserError("Already awarded."); const f = await graduationBlockers(tx, g.student_id, g.enrolment_id); if (f.blockers.length) throw blocked(input.id, "approve", f.blockers);
   await tx.exec("update graduations set status='approved', approved_by=$2, decided_at=now(), cgpa=$3, credits_earned=$4, blockers='[]' where id=$1", [input.id, a.user.id, f.cgpa, f.credits]); await audit("graduation.approved", "student", g.student_id); return { message: "Approved. Award the degree to complete graduation." }; } });
-/** Step 3 — award: assigns a reference, closes the enrolment and marks the student graduated (releasing hostel/transport). */
+/** Step 3 — award: assigns a reference, closes the enrolment and marks the student graduated. Blockers are checked once more, because a book or a fee can appear after approval. */
 export const awardGraduation = tenantAction({ perm: ["results.approve"], schema: z.object({ id: zs.uuid }), handler: async ({ a, tx, input, audit }) => {
   const g = await tx.maybe<{ student_id: string; enrolment_id: string; status: string }>("select student_id, enrolment_id, status from graduations where id=$1 for update", [input.id]); if (!g || g.status !== "approved") throw new UserError("Only an approved review can be awarded.");
+  const f = await graduationBlockers(tx, g.student_id, g.enrolment_id); if (f.blockers.length) throw blocked(input.id, "award", f.blockers);
+  await tx.exec("select pg_advisory_xact_lock(hashtext('award-ref:' || $1))", [a.workspace.id]); // references are numbered one at a time
   const ref = `AWD-${new Date().getFullYear()}-${(await tx.one<{ n: number }>("select count(*)::int + 1 as n from graduations where status='awarded'")).n.toString().padStart(5, "0")}`;
   await tx.exec("update graduations set status='awarded', award_reference=$2, decided_at=now() where id=$1", [input.id, ref]); await tx.exec("update students set status='graduated' where id=$1", [g.student_id]); await tx.exec("update enrolments set status='graduated', ends_on=current_date where id=$1", [g.enrolment_id]); await tx.exec("delete from transport_assignments where student_id=$1", [g.student_id]);
   await audit("graduation.awarded", "student", g.student_id, { ref }); return { message: `Awarded — reference ${ref}.` }; } });

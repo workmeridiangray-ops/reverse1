@@ -1,8 +1,10 @@
-import { PG } from "./db";
+import { PG, type Tx } from "./db";
 export class UserError extends Error { constructor(message: string, public fields?: Record<string, string>, public code = "invalid") { super(message); } }
 export class ForbiddenError extends UserError { constructor(message = "You do not have permission to do this.") { super(message, undefined, "forbidden"); } }
 export class NotFoundError extends UserError { constructor(message = "That record could not be found.") { super(message, undefined, "not_found"); } }
 export class ConflictError extends UserError { constructor(message = "This record was changed by someone else. Reload to see the latest version, then try again.") { super(message, undefined, "conflict"); } }
+/** A refusal that must still leave a record. Throwing rolls the action back, so `record` runs afterwards in its own transaction. */
+export class RecordedRefusal extends UserError { constructor(message: string, public record: (tx: Tx) => Promise<unknown>) { super(message, undefined, "refused"); } }
 export class PlanLimitError extends UserError { constructor(message: string) { super(message, undefined, "plan_limit"); } }
 export function friendly(e: unknown): { message: string; fields?: Record<string, string>; code: string } {
   if (e instanceof UserError) return { message: e.message, fields: e.fields, code: e.code };
