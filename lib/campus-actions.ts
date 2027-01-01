@@ -1,5 +1,5 @@
 "use server";
-import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { notifyUser } from "./notify"; import { transcriptData } from "./assessment";
+import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { acrossCampuses } from "./db"; import { today } from "./rules/time"; import { notifyUser } from "./notify"; import { transcriptData } from "./assessment";
 import { FINE_PER_DAY_MINOR } from "./campus-consts";
 /** Finds the student and locks the row, so "how many does this student already have" checks cannot be raced by a second counter. */
 async function activeStudent(tx: import("./db").Tx, no: string) {
@@ -33,13 +33,13 @@ export const reportMaintenance = tenantAction({ perm: ["campus.manage"], schema:
 export const setMaintenance = tenantAction({ perm: ["campus.manage"], schema: z.object({ id: zs.uuid, status: z.enum(["in_progress", "resolved"]) }), handler: async ({ tx, input }) => { await tx.exec("update hostel_maintenance set status=$2 where id=$1", [input.id, input.status]); return { message: "Updated." }; } });
 export const assignTransport = tenantAction({ perm: ["campus.manage"], schema: z.object({ route_id: zs.uuid, student_no: zs.str(40) }), handler: async ({ a, tx, input, audit }) => {
   const s = await activeStudent(tx, input.student_no); const r = await tx.one<{ capacity: number }>("select capacity from transport_routes where id=$1 for update", [input.route_id]);
-  const used = (await tx.one<{ n: number }>("select count(*)::int n from transport_assignments where route_id=$1", [input.route_id])).n; if (used >= r.capacity) throw new UserError("This route is full.");
+  const used = (await acrossCampuses(tx, () => tx.one<{ n: number }>("select count(*)::int n from transport_assignments where route_id=$1", [input.route_id]))).n; if (used >= r.capacity) throw new UserError("This route is full.");
   if (await tx.maybe("select 1 from transport_assignments where student_id=$1", [s.id])) throw new UserError(`${s.full_name} already has a transport route. Remove it first.`, { student_no: "Already assigned." });
   await tx.exec("insert into transport_assignments(tenant_id, route_id, student_id) values ($1,$2,$3)", [a.workspace.id, input.route_id, s.id]); await audit("transport.assigned", "student", s.id, { route: input.route_id }); return { message: `${s.full_name} assigned.` }; } });
 export const removeTransport = tenantAction({ perm: ["campus.manage"], schema: z.object({ route_id: zs.uuid, student_id: zs.uuid }), handler: async ({ tx, input, audit }) => { await tx.exec("delete from transport_assignments where route_id=$1 and student_id=$2", [input.route_id, input.student_id]); await audit("transport.removed", "student", input.student_id); return { message: "Removed." }; } });
 export const applyPlacement = tenantAction({ perm: ["placements.manage"], schema: z.object({ opportunity_id: zs.uuid, student_no: zs.str(40) }), handler: async ({ a, tx, input, audit }) => {
   const s = await activeStudent(tx, input.student_no); const o = await tx.one<{ status: string; deadline: string; min_cgpa: number; title: string }>("select status, deadline::text, min_cgpa::float, title from placement_opportunities where id=$1", [input.opportunity_id]);
-  if (o.status !== "open") throw new UserError("This opportunity is not open."); if (o.deadline < new Date().toISOString().slice(0, 10)) throw new UserError("The application deadline has passed.");
+  if (o.status !== "open") throw new UserError("This opportunity is not open."); if (o.deadline < today()) throw new UserError("The application deadline has passed.");
   const cg = (await transcriptData(tx, s.id)).cgpa;
   if (o.min_cgpa > 0 && (cg === null || cg < o.min_cgpa)) throw new UserError(`Eligibility: minimum CGPA ${o.min_cgpa}; ${cg === null ? "no published CGPA yet" : `${s.full_name} has ${cg}`}.`, { student_no: "Not eligible." });
   const n = await tx.exec("insert into placement_applications(tenant_id, opportunity_id, student_id) values ($1,$2,$3) on conflict do nothing", [a.workspace.id, input.opportunity_id, s.id]); if (!n) throw new UserError(`${s.full_name} has already applied for this opportunity.`, { student_no: "Already applied." }); await audit("placement.applied", "student", s.id); return { message: "Application recorded." }; } });

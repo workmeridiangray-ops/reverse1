@@ -10,7 +10,7 @@ export const COOKIE = "cr_session";
 const IDLE_MS = 12 * 3600_000, ABSOLUTE_MS = 14 * 24 * 3600_000;
 export interface AuthUser { id: string; email: string; fullName: string; platformRole: string | null; totpEnabled: boolean }
 export interface Workspace { id: string; name: string; slug: string; status: string; mode: "ok" | "readonly" | "blocked"; setup: Record<string, boolean>; subscription: { status: string; interval: string; planName: string; trialEndsAt: string | null; periodEnd: string | null; graceEndsAt: string | null; cancelAtPeriodEnd: boolean } | null }
-export interface Membership { id: string; roleKey: string; roleName: string; permissions: string[]; departmentId: string | null; studentId: string | null; guardianOf: string | null }
+export interface Membership { id: string; roleKey: string; roleName: string; permissions: string[]; departmentId: string | null; campusIds: string[]; studentId: string | null; guardianOf: string | null }
 export interface Auth { sessionId: string; user: AuthUser; workspace: Workspace | null; membership: Membership | null }
 export interface TenantAuth extends Auth { workspace: Workspace; membership: Membership }
 export async function setSessionCookie(raw: string) { (await cookies()).set(COOKIE, raw, { httpOnly: true, sameSite: "lax", secure: env.isProd, path: "/", maxAge: ABSOLUTE_MS / 1000 }); }
@@ -32,7 +32,7 @@ export const getAuth = cache(async (): Promise<Auth | null> => {
   const user: AuthUser = { id: s.uid, email: s.email, fullName: s.full_name, platformRole: s.platform_role, totpEnabled: s.totp_enabled };
   if (!s.tenant_id) return { sessionId: s.sid, user, workspace: null, membership: null };
   const d = await run({ userId: s.uid, tenantId: s.tenant_id }, async (tx) => ({
-    m: await tx.maybe<{ id: string; status: string; department_id: string | null; student_id: string | null; guardian_of: string | null; role_key: string; role_name: string; permissions: string[] }>(`select m.id, m.status, m.department_id, m.student_id, m.guardian_of, r.key as role_key, r.name as role_name, r.permissions from memberships m join roles r on r.id=m.role_id and r.tenant_id=m.tenant_id where m.user_id=$1 and m.tenant_id=$2`, [s.uid, s.tenant_id]),
+    m: await tx.maybe<{ id: string; status: string; department_id: string | null; campus_ids: string[]; student_id: string | null; guardian_of: string | null; role_key: string; role_name: string; permissions: string[] }>(`select m.id, m.status, m.department_id, m.campus_ids, m.student_id, m.guardian_of, r.key as role_key, r.name as role_name, r.permissions from memberships m join roles r on r.id=m.role_id and r.tenant_id=m.tenant_id where m.user_id=$1 and m.tenant_id=$2`, [s.uid, s.tenant_id]),
     t: await tx.maybe<{ id: string; name: string; slug: string; status: string; setup: Record<string, boolean> }>("select id, name, slug, status, setup from tenants where id=$1", [s.tenant_id]),
     sub: await tx.maybe<{ status: string; interval: string; plan_name: string; trial_ends_at: Date | null; current_period_end: Date | null; grace_ends_at: Date | null; cancel_at_period_end: boolean }>(`select s.status, s.interval, p.name as plan_name, s.trial_ends_at, s.current_period_end, s.grace_ends_at, s.cancel_at_period_end from subscriptions s join plan_versions v on v.id=s.plan_version_id join plans p on p.id=v.plan_id where s.tenant_id=$1 order by s.created_at desc limit 1`, [s.tenant_id]) }));
   if (!d.t || !d.m || d.m.status !== "active") return { sessionId: s.sid, user, workspace: null, membership: null };
@@ -40,7 +40,7 @@ export const getAuth = cache(async (): Promise<Auth | null> => {
   const mode = workspaceMode({ tenantStatus: t.status, subStatus: (sub?.status as never) ?? null, trialEndsAt: sub?.trial_ends_at ?? null, graceEndsAt: sub?.grace_ends_at ?? null, now: new Date() });
   return { sessionId: s.sid, user, workspace: { id: t.id, name: t.name, slug: t.slug, status: t.status, mode, setup: t.setup ?? {},
     subscription: sub ? { status: sub.status, interval: sub.interval, planName: sub.plan_name, trialEndsAt: sub.trial_ends_at?.toISOString() ?? null, periodEnd: sub.current_period_end?.toISOString() ?? null, graceEndsAt: sub.grace_ends_at?.toISOString() ?? null, cancelAtPeriodEnd: sub.cancel_at_period_end } : null },
-    membership: { id: m.id, roleKey: m.role_key, roleName: m.role_name, permissions: m.permissions, departmentId: m.department_id, studentId: m.student_id, guardianOf: m.guardian_of } };
+    membership: { id: m.id, roleKey: m.role_key, roleName: m.role_name, permissions: m.permissions, departmentId: m.department_id, campusIds: m.campus_ids, studentId: m.student_id, guardianOf: m.guardian_of } };
 });
 export async function requireUser(): Promise<Auth> {
   const a = await getAuth();
@@ -60,5 +60,6 @@ export async function requirePlatform(...roles: Array<"owner" | "billing" | "sup
   return a;
 }
 export const can = (a: TenantAuth, p: Perm) => a.membership.permissions.includes(p);
-export const dbCtx = (a: TenantAuth) => ({ userId: a.user.id, tenantId: a.workspace.id });
+/** Database context for this person: their workspace and, when they are tied to campuses, only those campuses. */
+export const dbCtx = (a: TenantAuth) => ({ userId: a.user.id, tenantId: a.workspace.id, campusIds: a.membership.campusIds });
 export const isStaffRole = (a: TenantAuth) => !a.membership.permissions.includes("portal.student") && !a.membership.permissions.includes("portal.guardian");

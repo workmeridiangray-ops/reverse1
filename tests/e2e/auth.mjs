@@ -1,5 +1,5 @@
-import { BASE, done, emailLink, launch, owner, step } from "./helpers.mjs";
-const db = owner(); await db.connect(); await db.query("delete from rate_limits");
+import { FROM, BASE, done, emailLink, launch, owner, step } from "./helpers.mjs";
+const db = owner(); await db.connect(); await db.query("delete from rate_limits where bucket like $1", [`%${FROM["x-forwarded-for"]}`]);
 const { browser, ctx } = await launch();
 const email = `reg${Date.now()}@e2e.test`, pw = "Registrar-Pass-1";
 console.log("auth journey");

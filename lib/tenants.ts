@@ -1,4 +1,4 @@
-import { enterTenant, type Tx } from "./db";
+import { acrossCampuses, enterTenant, type Tx } from "./db";
 import { ROLE_TEMPLATES } from "./perm";
 export const TRIAL_DAYS = 14;
 export const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "institution";
@@ -19,7 +19,7 @@ export async function createTenant(tx: Tx, o: { name: string; ownerUserId: strin
   return { id: t.id, slug };
 }
 export async function usage(tx: Tx, tenantId: string) {
-  const r = await tx.one<{ students: number; users: number; campuses: number; storage: number }>(`select (select count(*) from students where tenant_id=$1 and status in ('active','deferred'))::int as students, (select count(*) from memberships where tenant_id=$1 and status='active')::int as users, (select count(*) from campuses where tenant_id=$1 and active)::int as campuses, (select coalesce(sum(size_bytes),0) from files where tenant_id=$1 and deleted_at is null)::float as storage`, [tenantId]);
+  const r = await acrossCampuses(tx, () => tx.one<{ students: number; users: number; campuses: number; storage: number }>(`select (select count(*) from students where tenant_id=$1 and status in ('active','deferred'))::int as students, (select count(*) from memberships where tenant_id=$1 and status='active')::int as users, (select count(*) from campuses where tenant_id=$1 and active)::int as campuses, (select coalesce(sum(size_bytes),0) from files where tenant_id=$1 and deleted_at is null)::float as storage`, [tenantId]));
   return { students: r.students, users: r.users, campuses: r.campuses, storage_mb: Math.ceil(r.storage / 1_048_576) };
 }
 export async function limitsFor(tx: Tx, tenantId: string) {
@@ -27,6 +27,6 @@ export async function limitsFor(tx: Tx, tenantId: string) {
   return l ? { students: l.max_students, users: l.max_users, campuses: l.max_campuses, storage_mb: l.max_storage_mb } : { students: 0, users: 0, campuses: 0, storage_mb: 0 };
 }
 export async function assertWithin(tx: Tx, tenantId: string, resource: "students" | "users" | "campuses", adding = 1) {
-  const [u, l] = await Promise.all([usage(tx, tenantId), limitsFor(tx, tenantId)]);
+  const u = await usage(tx, tenantId), l = await limitsFor(tx, tenantId);
   if (u[resource] + adding > l[resource]) { const { PlanLimitError } = await import("./errors"); throw new PlanLimitError(`Your plan allows ${l[resource].toLocaleString("en-IN")} ${resource} and you already have ${u[resource].toLocaleString("en-IN")}. Upgrade your plan in Billing to add more.`); }
 }

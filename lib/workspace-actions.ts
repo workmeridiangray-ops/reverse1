@@ -1,9 +1,14 @@
 "use server";
-import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { env } from "./env"; import { isUsableBrand, MIN_BRAND_CONTRAST } from "./design/brand"; import { loadSample, removeSample } from "./sample"; import { notifyUser } from "./notify";
+import { z } from "zod"; import { tenantAction, zs } from "./action"; import { UserError } from "./errors"; import { saveUpload } from "./files"; import { env } from "./env"; import { isUsableBrand, MIN_BRAND_CONTRAST } from "./design/brand"; import { loadSample, removeSample } from "./sample"; import { notifyUser } from "./notify";
 export const saveBranding = tenantAction({ perm: ["workspace.manage"], schema: z.object({ brand_color: z.string().trim().max(7).optional() }), handler: async ({ a, tx, input, audit }) => {
   const c = (input.brand_color ?? "").toUpperCase();
   if (c && !isUsableBrand(c)) throw new UserError(`Choose a darker colour (white text on it needs a contrast of at least ${MIN_BRAND_CONTRAST}:1) in the form #RRGGBB.`, { brand_color: "Too light or not a valid #RRGGBB colour." });
   await tx.exec("update tenants set brand_color=$2 where id=$1", [a.workspace.id, c || null]); await audit("workspace.branding_changed", "tenant", a.workspace.id, { brand_color: c || null }); return { message: c ? "Brand colour saved. It applies in light mode for everyone in this workspace." : "Brand colour cleared." }; } });
+/** PNG or JPG, at most 300 KB: it is loaded on every page. Replacing or removing it deletes the record of the old one. */
+export const saveLogo = tenantAction({ perm: ["workspace.manage"], schema: z.object({ remove: z.literal("1").optional() }), handler: async ({ a, tx, input, fd, audit }) => {
+  let id: string | null = null;
+  if (!input.remove) { const f = fd.get("logo"); if (!(f instanceof File) || !f.size) throw new UserError("Choose an image."); if (!/\.(png|jpe?g)$/i.test(f.name)) throw new UserError("The logo must be a PNG or JPG image."); if (f.size > 300_000) throw new UserError("Keep the logo under 300 KB."); id = (await saveUpload(tx, { tenantId: a.workspace.id, userId: a.user.id, file: f, ownerKind: "brand", ownerId: a.workspace.id })).id; }
+  await tx.exec("update tenants set logo_file_id=$2 where id=$1", [a.workspace.id, id]); await tx.exec("delete from files where owner_kind='brand' and id is distinct from $1", [id]); await audit(id ? "workspace.logo_changed" : "workspace.logo_removed", "tenant", a.workspace.id); return { message: id ? "Logo saved. It appears in the header and on printed documents." : "Logo removed." }; } });
 export const loadSampleData = tenantAction({ perm: ["workspace.manage"], schema: z.object({}), handler: async ({ a, tx, audit }) => {
   if (env.isProd) throw new UserError("Sample data cannot be loaded in a production deployment.");
   if ((await tx.one<{ n: number }>("select count(*)::int n from students")).n > 0) throw new UserError("Sample data can only be loaded before any student exists.");

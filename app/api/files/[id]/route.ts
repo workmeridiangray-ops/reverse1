@@ -1,6 +1,10 @@
-import { NextResponse } from "next/server"; import { dbCtx, getAuth, type TenantAuth } from "@/lib/auth/session"; import { run } from "@/lib/db"; import { readStored } from "@/lib/files";
+import { NextResponse } from "next/server"; import { dbCtx, getAuth, type TenantAuth } from "@/lib/auth/session"; import { run } from "@/lib/db"; import { readStored } from "@/lib/files"; import { canSeeStudent } from "@/lib/scope";
 export const dynamic = "force-dynamic";
-const NEED: Record<string, string[]> = { application: ["admissions.read"], student: ["students.read"] };
+/** Student documents follow the student's record (department, own sections, campus); applicant documents need admissions access and a visible application. */
+async function recordAccess(tx: import("@/lib/db").Tx, t: TenantAuth, kind: string, ownerId: string): Promise<boolean> {
+  const p = t.membership.permissions; if (kind === "student") return p.includes("students.read") && canSeeStudent(t, tx, ownerId);
+  return kind === "application" && p.includes("admissions.read") && !!(await tx.maybe("select 1 from applications where id=$1", [ownerId]));
+}
 /** Learning files: resources belong to a section (owner_id = section id); submissions to an assignment. Access follows teaching/enrolment, not just a permission. */
 async function learningAccess(tx: import("@/lib/db").Tx, t: TenantAuth, kind: string, ownerId: string): Promise<boolean> {
   const p = t.membership.permissions; const sid = kind === "resource" ? ownerId : (await tx.maybe<{ section_id: string }>("select section_id from assignments where id=$1", [ownerId]))?.section_id; if (!sid) return false;
@@ -16,6 +20,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!f) return NextResponse.json({ error: "not found" }, { status: 404 });
   const perms = t.membership.permissions; const own = f.uploaded_by === t.user.id || (f.owner_kind === "student" && f.owner_id === t.membership.studentId);
   const learn = ["resource", "submission"].includes(f.owner_kind) ? await run(dbCtx(t), (tx) => learningAccess(tx, t, f.owner_kind, f.owner_id)) : false;
-  if (!(own || learn || (NEED[f.owner_kind] ?? []).some((p) => perms.includes(p))) || (f.restricted && !own && !perms.includes("students.sensitive"))) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const rec = !own && !learn && (await run(dbCtx(t), (tx) => recordAccess(tx, t, f.owner_kind, f.owner_id)));
+  if (!(own || learn || rec) || (f.restricted && !own && !perms.includes("students.sensitive"))) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   return new NextResponse(new Uint8Array(await readStored(t.workspace.id, id)), { headers: { "content-type": f.mime, "content-disposition": `attachment; filename="${encodeURIComponent(f.name)}"`, "x-content-type-options": "nosniff", "cache-control": "private, no-store" } });
 }

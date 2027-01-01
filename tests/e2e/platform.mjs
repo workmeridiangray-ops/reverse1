@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto"; import { execSync } from "node:child_process";
 import { BASE, done, launch, owner, step } from "./helpers.mjs";
-const db = owner(); await db.connect(); await db.query("delete from rate_limits"); const { browser, ctx } = await launch(); const PW = "Demo-Pass-123", D = `plat${Date.now()}`;
+const db = owner(); await db.connect(); await db.query("delete from rate_limits where bucket like 'login:owner@campusrun.test%'"); const { browser, ctx } = await launch(); const PW = "Demo-Pass-123", D = `plat${Date.now()}`;
 execSync("npx tsx scripts/seed-demo.ts", { env: { ...process.env, DEMO_SLUG: D, APP_ENV: "staging", DATABASE_URL: process.env.DATABASE_URL }, stdio: "pipe" });
 const T = (await db.query("select id from tenants where slug=$1", [D])).rows[0].id; const q = async (s, a = []) => (await db.query(s.replace(/\{T\}/g, `'${T}'`), a)).rows;
 const login = async (email, pw = PW) => { const p = await (await ctx()).newPage(); p.setDefaultTimeout(9000); await p.goto("/login"); await p.fill("#email", email); await p.fill("#password", pw); await p.click("button[type=submit]"); await p.waitForURL(/\/(app|admin)/); return p; };

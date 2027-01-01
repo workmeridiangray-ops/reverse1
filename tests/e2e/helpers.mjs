@@ -2,7 +2,9 @@ import { chromium } from "playwright";
 import pg from "pg";
 export const BASE = process.env.E2E_BASE ?? "http://localhost:3100";
 export const owner = () => new pg.Client({ connectionString: process.env.MIGRATE_DATABASE_URL });
-export async function launch() { const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] } : {}); return { browser, ctx: () => browser.newContext({ baseURL: BASE }) }; }
+/** Each suite signs in from its own address, so suites can run side by side without sharing the sign-in rate limit. */
+export const FROM = { "x-forwarded-for": `10.${process.pid >> 8 & 255}.${process.pid & 255}.7` };
+export async function launch() { const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] } : {}); return { browser, ctx: () => browser.newContext({ baseURL: BASE, extraHTTPHeaders: FROM }) }; }
 let pass = 0, failN = 0; const failures = [];
 export async function step(name, fn) { try { await fn(); pass++; console.log("  ✓", name); } catch (e) { failN++; failures.push(name); console.log("  ✗", name, "\n     ", String(e.message).split("\n")[0]); } }
 export function done() { console.log(`\n${pass} passed, ${failN} failed`); if (failN) { console.log("FAILED:", failures.join("; ")); process.exit(1); } }

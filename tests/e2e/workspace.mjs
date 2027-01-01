@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 import { done, launch, owner, step } from "./helpers.mjs";
-const db = owner(); await db.connect(); await db.query("delete from rate_limits"); const { browser, ctx } = await launch(); const PW = "Demo-Pass-123", D = `ws${Date.now()}`, D2 = `${D}b`; const errors = [];
+const db = owner(); await db.connect(); const { browser, ctx } = await launch(); const PW = "Demo-Pass-123", D = `ws${Date.now()}`, D2 = `${D}b`; const errors = [];
 const env = { ...process.env, APP_ENV: "staging", DATABASE_URL: process.env.DATABASE_URL };
 execSync("npx tsx scripts/seed-demo.ts", { env: { ...env, DEMO_SLUG: D }, stdio: "pipe" }); execSync("npx tsx scripts/seed-demo.ts", { env: { ...env, DEMO_SLUG: D2 }, stdio: "pipe" });
 const tid = async (s) => (await db.query("select id from tenants where slug=$1", [s])).rows[0].id; const T = await tid(D), T2 = await tid(D2);

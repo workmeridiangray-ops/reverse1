@@ -2,9 +2,10 @@
 import { randomUUID } from "node:crypto";
 import { asSystem, enterTenant, pool, type Tx } from "@/lib/db";
 import { createTenant } from "@/lib/tenants";
+import { today } from "@/lib/rules/time";
 import type { Auth, TenantAuth } from "@/lib/auth/session";
 
-export const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+export const day = (offset: number) => today(offset);
 const SCALE = JSON.stringify([{ min: 90, grade: "O", points: 10 }, { min: 60, grade: "B", points: 7 }, { min: 40, grade: "C", points: 5 }, { min: 0, grade: "F", points: 0 }]);
 
 const made: string[] = [];
@@ -38,7 +39,7 @@ export async function makeWorld(o: { creditsRequired?: number; attendanceMin?: n
     const existing = await db((tx) => tx.maybe<{ id: string }>("select id from memberships where user_id=$1 and tenant_id=$2", [user.id, tenant.id]));
     const id = existing?.id ?? (await insert("memberships", { user_id: user.id, role_id: role.id, student_id: studentId }));
     return { ...user.auth, workspace: { id: tenant.id, name: `Rules ${tag}`, slug: tenant.slug, status: "trial", mode: "ok", setup: {}, subscription: null },
-      membership: { id, roleKey, roleName: role.name, permissions: role.permissions, departmentId: null, studentId, guardianOf: null } };
+      membership: { id, roleKey, roleName: role.name, permissions: role.permissions, departmentId: null, campusIds: [], studentId, guardianOf: null } };
   }
   const staff = async (roleKey: string) => signedIn(await makeUser(roleKey), roleKey);
 

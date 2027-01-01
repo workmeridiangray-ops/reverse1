@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { BASE, done, launch, owner, step } from "./helpers.mjs";
-const db = owner(); await db.connect(); await db.query("delete from rate_limits"); const { browser, ctx } = await launch(); const PW = "Demo-Pass-123", D = `mod${Date.now()}`;
+const db = owner(); await db.connect(); const { browser, ctx } = await launch(); const PW = "Demo-Pass-123", D = `mod${Date.now()}`;
 execSync("npx tsx scripts/seed-demo.ts", { env: { ...process.env, DEMO_SLUG: D, APP_ENV: "staging", DATABASE_URL: process.env.DATABASE_URL }, stdio: "pipe" });
 const T = (await db.query("select id from tenants where slug=$1", [D])).rows[0].id; const errors = [];
 async function as(role) { const c = await ctx(); const p = await c.newPage(); p.setDefaultTimeout(9000); p.on("pageerror", (e) => errors.push(`${role}: ${e.message}`)); await p.goto("/login"); await p.fill("#email", `${role}@${D}.test`); await p.fill("#password", PW); await p.click("button[type=submit]"); await p.waitForURL(/\/app/); return p; }

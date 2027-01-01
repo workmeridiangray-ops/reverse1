@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs"; import { tmpdir } from "no
 const TMP = mkdtempSync(join(tmpdir(), "erp-e2e-"));
 import { execSync } from "node:child_process";
 import { BASE, done, launch, owner, step } from "./helpers.mjs";
-const db = owner(); await db.connect(); await db.query("delete from rate_limits"); const { browser, ctx } = await launch(); const PW = "Demo-Pass-123", D = `e2e${Date.now()}`;
+const db = owner(); await db.connect(); const { browser, ctx } = await launch(); const PW = "Demo-Pass-123", D = `e2e${Date.now()}`;
 execSync("npx tsx scripts/seed-demo.ts", { env: { ...process.env, DEMO_SLUG: D, APP_ENV: "staging", DATABASE_URL: process.env.DATABASE_URL ?? "postgresql://campusrun_app:app@127.0.0.1:5432/campusrun" }, stdio: "pipe" });
 const T = (await db.query("select id from tenants where slug=$1", [D])).rows[0].id;
 writeFileSync(join(TMP, "doc.pdf"), "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");

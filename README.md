@@ -31,7 +31,7 @@ Demo logins (password `Demo-Pass-123`): `owner@`, `registrar@`, `admissions@`, `
 ## Tests
 ```bash
 npm run typecheck
-npm test                    # 71 unit + 143 database tests. tests/db/rules-*.test.ts run the real server actions against PostgreSQL (106 tests; only the signed-in user is faked)
+npm test                    # 249 tests: business rules and database. tests/db/rules-*.test.ts run the real server actions against PostgreSQL (only the signed-in user is faked)
 # Browser journeys need the app running with APP_ENV=staging (see scripts/dev-server.sh):
 npm run build && scripts/dev-server.sh &
 node tests/e2e/auth.mjs     # sign-up → verify → sign-in → reset → sign-out           (15 steps)
@@ -39,7 +39,9 @@ node tests/e2e/core.mjs     # admissions → registration → teaching → resul
 node tests/e2e/platform.mjs # billing, webhooks, read-only, suspension, closures, admin, jobs   (16 steps)
 node tests/e2e/modules.mjs  # public application, reports, API keys + isolation, support access, guardians, documents (13 steps)
 node tests/e2e/workspace.mjs # branding, dark mode, sample data, export, closure + purge, saved views, bulk actions (13 steps)
-node tests/e2e/a11y.mjs     # axe WCAG 2 A/AA + no horizontal overflow: desktop, 375px phone, and dark theme (165 checks)
+node tests/e2e/review.mjs   # notices, teaching plan, access changes, exam applications, seating, past results, transfer, logo (11 steps)
+node tests/e2e/a11y.mjs     # axe WCAG 2 A/AA + no horizontal overflow: desktop, 375px phone, dark (195 checks; A11Y_VIEW=phone runs one)
+# The suites use separate workspaces and can run side by side.
 ```
 CI (`.github/workflows/ci.yml`) runs all of the above against a Postgres service.
 

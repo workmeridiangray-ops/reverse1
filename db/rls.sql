@@ -52,3 +52,24 @@ drop policy if exists outbox_tenant_insert on email_outbox; create policy outbox
 drop policy if exists idem_tenant_insert on idempotency_keys; create policy idem_tenant_insert on idempotency_keys for insert with check (key like app_tenant()::text || ':%');
 -- ON CONFLICT (dedupe_key) needs read visibility of the conflicting row; allow tenants to see only their own queued jobs (payloads carry ids, never secrets).
 drop policy if exists jobs_tenant_read on jobs; create policy jobs_tenant_read on jobs for select using (tenant_id = app_tenant());
+-- Campus limits. RESTRICTIVE policies narrow tenant_isolation: they do nothing until app.campus_ids is set (staff tied to campuses), then hide other campuses' people and everything recorded about them.
+drop policy if exists campus_scope on students; create policy campus_scope on students as restrictive using (campus_ok(campus_id));
+drop policy if exists campus_scope on programmes; create policy campus_scope on programmes as restrictive using (campus_ok(coalesce(campus_id, (select d.campus_id from departments d where d.id = department_id))));
+drop policy if exists campus_scope on rooms; create policy campus_scope on rooms as restrictive using (campus_ok(campus_id));
+drop policy if exists campus_scope on sections; create policy campus_scope on sections as restrictive using (app_campuses() is null or exists (select 1 from offerings o join courses c on c.id = o.course_id join departments d on d.id = c.department_id where o.id = offering_id and campus_ok(d.campus_id)));
+do $$ declare t record; begin
+  for t in select c.table_name from information_schema.columns c join information_schema.tables tb on tb.table_schema=c.table_schema and tb.table_name=c.table_name
+    where c.table_schema='public' and c.column_name='student_id' and tb.table_type='BASE TABLE' and c.table_name not in ('memberships','invitations','applications') loop
+    execute format('drop policy if exists campus_scope on %I', t.table_name);
+    execute format('create policy campus_scope on %I as restrictive using (app_campuses() is null or student_id is null or exists (select 1 from students s where s.id = student_id))', t.table_name);
+  end loop;
+  for t in select c.table_name from information_schema.columns c join information_schema.tables tb on tb.table_schema=c.table_schema and tb.table_name=c.table_name
+    where c.table_schema='public' and c.column_name='section_id' and tb.table_type='BASE TABLE'
+      and not exists (select 1 from information_schema.columns x where x.table_schema='public' and x.table_name=c.table_name and x.column_name='student_id') loop
+    execute format('drop policy if exists campus_scope on %I', t.table_name);
+    execute format('create policy campus_scope on %I as restrictive using (app_campuses() is null or section_id is null or exists (select 1 from sections s where s.id = section_id))', t.table_name);
+  end loop;
+  for t in select unnest(array['applications','seat_matrix','batches','fee_plans']) as table_name loop
+    execute format('drop policy if exists campus_scope on %I', t.table_name);
+    execute format('create policy campus_scope on %I as restrictive using (app_campuses() is null or exists (select 1 from programmes p where p.id = programme_id))', t.table_name);
+  end loop; end $$;

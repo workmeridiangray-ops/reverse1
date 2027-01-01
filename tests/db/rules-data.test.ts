@@ -25,28 +25,28 @@ describe("CSV import", () => {
     expect(await count("students", "student_no like 'P%'")).toBe(0); await submit(w.owner, cancelImport, { id });
   });
   it("commit inserts only the good rows, with their enrolment, and works once even on a double click", async () => {
-    const id = jobOf(await preview("students", csv(HEAD + 'Q1,"Rao, Bina",,,BTECH,B2026\nQ2,,,,BTECH,B2026\nQ3,Chetan,,,BTECH,B2026\n'))); const r = await Promise.all([submit(w.owner, commitImport, { id }), submit(w.owner, commitImport, { id })]);
+    const id = jobOf(await preview("students", csv(HEAD + 'Q1,"Rao, Bina",,,BTECH,B2026\nQ2,,,,BTECH,B2026\nQ3,Chetan,,,BTECH,B2026\n'))); const r = await Promise.all([submit(w.owner, commitImport, { id, signed_off: "on" }), submit(w.owner, commitImport, { id, signed_off: "on" })]);
     expect(r.filter((x) => x.ok)).toHaveLength(1); expect(r.find((x) => !x.ok)!.error).toMatch(/already committed/); expect(await count("students", "student_no like 'Q%'")).toBe(2); expect(await count("students", "full_name='Rao, Bina'")).toBe(1);
     expect(await count("enrolments", "student_id in (select id from students where student_no like 'Q%')")).toBe(2); expect(await job(id)).toMatchObject({ status: "committed", ok_rows: 2, error_rows: 1 });
   });
   it("rows that became invalid between preview and commit are skipped, not duplicated", async () => {
-    const id = jobOf(await preview("students", csv(HEAD + "T1,One,,,BTECH,B2026\nT2,Two,,,BTECH,B2026\n"))); await w.insert("students", { student_no: "t1", full_name: "Added meanwhile" }); await submit(w.owner, commitImport, { id }); expect(await count("students", "upper(student_no)='T1'")).toBe(1); expect(await job(id)).toMatchObject({ ok_rows: 1, error_rows: 1 });
+    const id = jobOf(await preview("students", csv(HEAD + "T1,One,,,BTECH,B2026\nT2,Two,,,BTECH,B2026\n"))); await w.insert("students", { student_no: "t1", full_name: "Added meanwhile" }); await submit(w.owner, commitImport, { id, signed_off: "on" }); expect(await count("students", "upper(student_no)='T1'")).toBe(1); expect(await job(id)).toMatchObject({ ok_rows: 1, error_rows: 1 });
   });
-  it("a cancelled import cannot be committed", async () => { const id = jobOf(await preview("students", csv(HEAD + "X1,One,,,BTECH,B2026\n"))); await submit(w.owner, cancelImport, { id }); expect((await submit(w.owner, commitImport, { id })).error).toMatch(/already cancelled/); });
+  it("a cancelled import cannot be committed", async () => { const id = jobOf(await preview("students", csv(HEAD + "X1,One,,,BTECH,B2026\n"))); await submit(w.owner, cancelImport, { id }); expect((await submit(w.owner, commitImport, { id, signed_off: "on" })).error).toMatch(/already cancelled/); });
   it("the plan's student limit applies to imports as a whole", async () => {
     const id = jobOf(await preview("students", csv(HEAD + "L1,One,,,BTECH,B2026\nL2,Two,,,BTECH,B2026\n"))); const active = await count("students", "status in ('active','deferred')");
     const old = await w.one<{ id: string; v: string }>("select id, plan_version_id v from subscriptions where tenant_id=$1", [w.tenantId]);
     const { asSystem } = await import("@/lib/db"); const tight = (await asSystem((tx) => tx.one<{ id: string }>("insert into plan_versions(plan_id, version, effective_from, price_month_minor, price_year_minor, max_students, max_users, max_campuses, max_storage_mb, features) select plan_id, (select max(version)+1 from plan_versions x where x.plan_id=v.plan_id), current_date + 3650, price_month_minor, price_year_minor, $2, max_users, max_campuses, max_storage_mb, features from plan_versions v where id=$1 returning id", [old.v, active + 1]))).id;
-    await w.exec("update subscriptions set plan_version_id=$2 where id=$1", [old.id, tight]); expect((await submit(w.owner, commitImport, { id })).error).toMatch(/Your plan allows/); expect(await count("students", "student_no like 'L%'")).toBe(0);
+    await w.exec("update subscriptions set plan_version_id=$2 where id=$1", [old.id, tight]); expect((await submit(w.owner, commitImport, { id, signed_off: "on" })).error).toMatch(/Your plan allows/); expect(await count("students", "student_no like 'L%'")).toBe(0);
     await w.exec("update subscriptions set plan_version_id=$2 where id=$1", [old.id, old.v]); await asSystem((tx) => tx.exec("delete from plan_versions where id=$1", [tight]));
   });
   it("opening balances post to the ledger to the paisa", async () => {
-    const st = await w.student(); const id = jobOf(await preview("opening_balances", csv(`student_no,amount_rupees,note\n${st.no},1234.56,2025 dues\n${st.no},-5,\n${st.no},1.234,\nNOPE,10,\n`))); expect(await job(id)).toMatchObject({ ok_rows: 1, error_rows: 3 }); await submit(w.owner, commitImport, { id });
+    const st = await w.student(); const id = jobOf(await preview("opening_balances", csv(`student_no,amount_rupees,note\n${st.no},1234.56,2025 dues\n${st.no},-5,\n${st.no},1.234,\nNOPE,10,\n`))); expect(await job(id)).toMatchObject({ ok_rows: 1, error_rows: 3 }); await submit(w.owner, commitImport, { id, signed_off: "on" });
     expect(await w.one("select amount_minor, kind, note from fee_ledger where student_id=$1", [st.id])).toEqual({ amount_minor: 123456, kind: "demand", note: "Opening balance: 2025 dues" });
   });
   it("courses check credits, kind and department", async () => { const id = jobOf(await preview("courses", csv("code,title,department_code,credits,kind\nK1,Ok,CSE,4,\nK2,Half,CSE,1.5,\nK3,Kind,CSE,3,sport\nK4,Dept,NOPE,3,\n"))); expect(await job(id)).toMatchObject({ ok_rows: 1, error_rows: 3 }); });
   it("wrong files are explained", async () => { expect((await preview("students", null)).error).toMatch(/Choose a CSV/); expect((await preview("students", csv("x", "a.xlsx"))).error).toMatch(/\.csv/); expect((await preview("students", csv(HEAD))).error).toMatch(/no data rows/); expect((await preview("students", csv("student_no\n1\n"))).error).toMatch(/Missing column\(s\): full_name/); });
-  it("needs the import permission and cannot see another institution's job", async () => { expect((await preview("students", csv(HEAD), await w.staff("faculty"))).error).toMatch(/permission/); const id = jobOf(await preview("students", csv(HEAD + "Z1,One,,,BTECH,B2026\n"))); expect((await submit((await makeWorld()).owner, commitImport, { id })).error).toMatch(/not found/); });
+  it("needs the import permission and cannot see another institution's job", async () => { expect((await preview("students", csv(HEAD), await w.staff("faculty"))).error).toMatch(/permission/); const id = jobOf(await preview("students", csv(HEAD + "Z1,One,,,BTECH,B2026\n"))); expect((await submit((await makeWorld()).owner, commitImport, { id, signed_off: "on" })).error).toMatch(/not found/); });
 });
 
 describe("API keys", () => {

@@ -67,13 +67,17 @@ describe("invigilation and incidents", () => {
     const assign = async (s: string) => submit(ctrl, assignInvigilator, { exam_id: (await examOf(s)).id, membership_id: inv.membership.id });
     expect((await assign(s1.id)).ok).toBe(true); expect((await assign(s2.id)).error).toMatch(/overlapping/); expect((await assign(s3.id)).ok).toBe(true);
   });
-  it("cancelling an exam removes its seats, invigilators and incidents", async () => {
+  it("cancelling an exam removes its seats and invigilators and withdraws the hall tickets that showed it", async () => {
     const s = await w.section(); const st = await w.student(); await w.register(st, s); await exam(s.id, await w.room(), day(51), "09:00", "11:00"); const { id } = await examOf(s.id);
-    await submit(ctrl, assignInvigilator, { exam_id: id, membership_id: ctrl.membership.id });
-    expect((await submit(ctrl, logIncident, { exam_id: id, student_id: st.id, kind: "Late arrival", details: "Arrived 20 minutes late" })).ok).toBe(true);
-    expect((await submit(ctrl, deleteExam, { id })).ok).toBe(true);
-    expect(await w.one("select (select count(*)::int from exams where id=$1) e, (select count(*)::int from exam_seats where exam_id=$1) s, (select count(*)::int from invigilation where exam_id=$1) i, (select count(*)::int from exam_incidents where exam_id=$1) x", [id])).toEqual({ e: 0, s: 0, i: 0, x: 0 });
+    await submit(ctrl, assignInvigilator, { exam_id: id, membership_id: ctrl.membership.id }); await submit(ctrl, grantException, { student_id: st.id, term_id: w.term, reason: "Approved by the dean" }); await submit(ctrl, issueHallTicket, { student_id: st.id, term_id: w.term });
+    expect((await submit(ctrl, deleteExam, { id })).message).toMatch(/1 hall ticket/);
+    expect(await w.one("select (select count(*)::int from exams where id=$1) e, (select count(*)::int from exam_seats where exam_id=$1) s, (select count(*)::int from invigilation where exam_id=$1) i, (select count(*)::int from hall_tickets where student_id=$2 and status='active') t", [id, st.id])).toEqual({ e: 0, s: 0, i: 0, t: 0 });
     expect(await w.audited("exam.cancelled", id)).toBe(1);
+  });
+  it("keeps an exam that has an incident on record", async () => {
+    const s = await w.section(); const st = await w.student(); await w.register(st, s); await exam(s.id, await w.room(), day(52), "09:00", "11:00"); const { id } = await examOf(s.id);
+    expect((await submit(ctrl, logIncident, { exam_id: id, student_id: st.id, kind: "Late arrival", details: "Arrived 20 minutes late" })).ok).toBe(true);
+    expect((await submit(ctrl, deleteExam, { id })).error).toMatch(/Incidents are recorded/); expect(await examOf(s.id)).toBeTruthy();
   });
 });
 
